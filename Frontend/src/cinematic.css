@@ -820,3 +820,32 @@ main { background: #070304; }
   .grand-backdrop > .person-chat-popover,
   .grand-backdrop > .request-center { max-height: 94dvh !important; }
 }
+
+/* ===== URGENT: My Profile panel must ALWAYS paint in viewport =====
+   Root cause family: modal lived inside <main>, whose view-in animation
+   (transform/filter, fill both) makes position:fixed page-relative, so
+   the overlay/panel sat far below the fold (backdrop blur visible,
+   panel off-screen, sir had to scroll). Fixes: (1) EditProfileModal is
+   portalled to <body>; (2) view-in no longer retains fill; (3) hard
+   failsafes below — fixed, centered, opacity 1, no reveal trapping. */
+.login-page, main:not(.login-page) { animation-fill-mode: backwards !important; }
+.detail-hero, .bio-section { animation-fill-mode: backwards !important; }
+.modal-overlay {
+  position: fixed !important; inset: 0 !important; z-index: 10002 !important;
+  display: flex !important; align-items: center !important; justify-content: center !important;
+  opacity: 1 !important; visibility: visible !important; transform: none !important; filter: none !important;
+}
+.edit-profile-modal {
+  position: relative !important; inset: auto !important;
+  margin: auto !important; flex: 0 1 auto;
+  max-height: calc(100dvh - 2rem) !important; overflow-y: auto !important;
+  opacity: 1 !important; visibility: visible !important;
+  animation: grand-pop .45s var(--ease-cinema) backwards !important;
+}
+@media (max-width: 640px) {
+  .modal-overlay { align-items: flex-end !important; }
+  .edit-profile-modal { max-height: 94dvh !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .modal-overlay, .edit-profile-modal { animation: none !important; }
+}

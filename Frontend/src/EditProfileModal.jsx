@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   User,
@@ -104,7 +105,10 @@ export default function EditProfileModal({
   const completion = calculateCompletion(formData);
   const aiSuggestions = getAISuggestions(formData);
 
-  return (
+  // Portal to <body>: ancestors (main) carry cinematic transform/filter
+  // animations, which make position:fixed page-relative and pushed this
+  // panel below the viewport. At body level fixed = viewport, always.
+  return createPortal(
     <div
       className="modal-overlay"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
@@ -364,7 +368,8 @@ export default function EditProfileModal({
 
       </div>
 
-    </div>
+    </div>,
+    document.body,
   );
 }
 

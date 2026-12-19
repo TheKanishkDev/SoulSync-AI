@@ -796,13 +796,13 @@ if (selectedImage) {
   }
 
   function openProfile(profileId) {
-    // Push the profile entry first; the route effect then pushes
-    // /advisor on top, so Back closes the advisor before leaving.
+    // Opening a profile shows ONLY the profile. The AI advisor opens
+    // solely on an explicit manual click (Chat with AI advisor / nav).
     window.history.pushState({ soulsync: true }, "", `#/profile/${Number(profileId)}`);
     setSelectedProfileId(Number(profileId));
     setReport(null);
-    setIsAssistantOpen(true);
-    setAiMessages([AI_GREETING]);
+    setIsAssistantOpen(false);
+    setAiMessages([]);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -1098,7 +1098,10 @@ if (selectedImage) {
           window.scrollTo({ top: 0, behavior: "smooth" });
         }}
         onOpenAdvisor={() => {
-          if (selectedProfileId) setIsAssistantOpen(true);
+          if (selectedProfileId) {
+            setAiMessages((current) => (current.length ? current : [AI_GREETING]));
+            setIsAssistantOpen(true);
+          }
           else document.getElementById("matches")?.scrollIntoView({ behavior: "smooth" });
         }}
         onDeleteAccount={handleDeleteAccount}
@@ -1140,11 +1143,14 @@ if (selectedImage) {
           isReportLoading={isReportLoading}
           aiMessages={aiMessages}
           onBack={() => window.history.back()}
-          onToggleAssistant={() =>
-            isAssistantOpen
-              ? closeViaHistory("/advisor", () => setIsAssistantOpen(false))
-              : setIsAssistantOpen(true)
-          }
+          onToggleAssistant={() => {
+            if (isAssistantOpen) {
+              closeViaHistory("/advisor", () => setIsAssistantOpen(false));
+            } else {
+              setAiMessages((current) => (current.length ? current : [AI_GREETING]));
+              setIsAssistantOpen(true);
+            }
+          }}
           onReport={() => createReport(selectedProfile.id)}
           onSendAiMessage={sendAiMessage}
           onSendInterest={() => sendInterest(selectedProfile.id)}
