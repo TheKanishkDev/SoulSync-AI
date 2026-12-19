@@ -113,7 +113,7 @@ public class ProfileSeeder implements CommandLineRunner {
 	}
 
 	private void saveOrUpdate(Profile seedProfile) {
-		profileRepository.findByFullName(seedProfile.getFullName())
+		profileRepository.findFirstByFullNameOrderByIdAsc(seedProfile.getFullName())
 				.ifPresentOrElse(existingProfile -> {
 					seedProfile.setId(existingProfile.getId());
 					profileRepository.save(seedProfile);
