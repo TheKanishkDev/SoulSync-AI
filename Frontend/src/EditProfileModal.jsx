@@ -83,6 +83,17 @@ export default function EditProfileModal({
     }
   }, [profile]);
 
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKey = (e) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+    };
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const change = (e) =>
@@ -94,9 +105,12 @@ export default function EditProfileModal({
   const aiSuggestions = getAISuggestions(formData);
 
   return (
-    <div className="modal-overlay">
+    <div
+      className="modal-overlay"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
 
-      <div className="edit-profile-modal">
+      <div className="edit-profile-modal" role="dialog" aria-modal="true" aria-label="My profile">
 
         <button className="close-btn" onClick={onClose}>
           <X size={22}/>
@@ -132,8 +146,13 @@ export default function EditProfileModal({
   />
 </div>
 
-          <h2>Edit Profile</h2>
-
+          <p className="eyebrow my-profile-eyebrow">My profile</p>
+          <h2>{profile.fullName}</h2>
+          <p className="my-profile-meta">
+            {[profile.profession, profile.city && profile.state ? `${profile.city}, ${profile.state}` : profile.city, profile.age ? `${profile.age} years` : null, profile.community]
+              .filter(Boolean)
+              .join("  ·  ")}
+          </p>
           <p>Keep your profile updated for better AI matches.</p>
           <div className="completion-wrapper">
 

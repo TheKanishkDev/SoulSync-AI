@@ -328,27 +328,195 @@ function CinematicFX() {
   </>);
 }
 
+
+/* ===== Session persistence + hash routing (back / reload) ===== */
+const SESSION_KEY = "soulsync-session-v1";
+const AI_GREETING = {
+  role: "assistant",
+  content:
+    "Let me help you. Ask me whether this profile is suitable, what may be good, what may be risky, or what to ask before family talks.",
+};
+
+function readStoredSession() {
+  try {
+    const raw = window.localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const session = JSON.parse(raw);
+    return session?.profile?.id ? session : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeSession(profile) {
+  try {
+    if (!profile?.id) return;
+    const { password, ...safeProfile } = profile;
+    window.localStorage.setItem(
+      SESSION_KEY,
+      JSON.stringify({ profileId: safeProfile.id, profile: safeProfile }),
+    );
+  } catch {}
+}
+
+function clearStoredSession() {
+  try {
+    window.localStorage.removeItem(SESSION_KEY);
+  } catch {}
+}
+
+function parseRoute(hash = window.location.hash) {
+  const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  const route = { view: "login", profileId: null, conversationId: null, modal: null };
+  if (parts[0] === "matches" || parts[0] === "requests" || parts[0] === "my-profile" || parts[0] === "chat") {
+    route.view = "matches";
+  }
+  if (parts[0] === "profile" && parts[1]) {
+    route.view = "profile";
+    route.profileId = Number(parts[1]) || null;
+  }
+  const rest = route.view === "profile" ? parts.slice(2) : parts.slice(route.view === "matches" && parts[0] !== "matches" ? 0 : 1);
+  for (let i = 0; i < rest.length; i += 1) {
+    if (rest[i] === "advisor") route.modal = "advisor";
+    else if (rest[i] === "requests") route.modal = "requests";
+    else if (rest[i] === "my-profile") route.modal = "my-profile";
+    else if (rest[i] === "chat" && rest[i + 1]) {
+      route.modal = "chat";
+      route.conversationId = Number(rest[i + 1]) || null;
+      i += 1;
+    }
+  }
+  return route;
+}
+
+function routeHash({ loggedInProfileId, selectedProfileId, selectedConversationId, isAssistantOpen, isRequestCenterOpen, isProfileModalOpen }) {
+  if (!loggedInProfileId) return "#/login";
+  let hash = selectedProfileId ? `#/profile/${selectedProfileId}` : "#/matches";
+  if (selectedConversationId) hash += `/chat/${selectedConversationId}`;
+  else if (isProfileModalOpen) hash += "/my-profile";
+  else if (isRequestCenterOpen) hash += "/requests";
+  else if (isAssistantOpen && selectedProfileId) hash += "/advisor";
+  return hash;
+}
+
 function App() {
-  const [profiles, setProfiles] = useState(fallbackProfiles);
-  const [loggedInProfileId, setLoggedInProfileId] = useState(null);
+  const [storedSession] = useState(readStoredSession);
+  const [initialRoute] = useState(() => parseRoute());
+  const restoredProfileId = storedSession?.profile?.id ?? null;
+  const [profiles, setProfiles] = useState(() =>
+    storedSession
+      ? upsertProfile(fallbackProfiles, withPhoto(storedSession.profile))
+      : fallbackProfiles,
+  );
+  const [loggedInProfileId, setLoggedInProfileId] = useState(restoredProfileId);
   const [authError, setAuthError] = useState("");
   const [isAuthLoading, setIsAuthLoading] = useState(false);
   const [matches, setMatches] = useState([]);
-  const [selectedProfileId, setSelectedProfileId] = useState(null);
+  const [selectedProfileId, setSelectedProfileId] = useState(restoredProfileId ? initialRoute.profileId : null);
   const [report, setReport] = useState(null);
-  const [aiMessages, setAiMessages] = useState([]);
-  const [isAssistantOpen, setIsAssistantOpen] = useState(false);
+  const [aiMessages, setAiMessages] = useState(restoredProfileId && initialRoute.modal === "advisor" ? [AI_GREETING] : []);
+  const [isAssistantOpen, setIsAssistantOpen] = useState(Boolean(restoredProfileId && initialRoute.modal === "advisor"));
   const [status, setStatus] = useState("Connecting to profile database...");
   const [isReportLoading, setIsReportLoading] = useState(false);
   const [interestRequests, setInterestRequests] = useState([]);
   const [conversations, setConversations] = useState([]);
-  const [isRequestCenterOpen, setIsRequestCenterOpen] = useState(false);
-  const [selectedConversationId, setSelectedConversationId] = useState(null);
+  const [isRequestCenterOpen, setIsRequestCenterOpen] = useState(Boolean(restoredProfileId && initialRoute.modal === "requests"));
+  const [selectedConversationId, setSelectedConversationId] = useState(restoredProfileId ? initialRoute.conversationId : null);
   const [personMessages, setPersonMessages] = useState([]);
-  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [isProfileModalOpen, setIsProfileModalOpen] = useState(Boolean(restoredProfileId && initialRoute.modal === "my-profile"));
   const [selectedImage, setSelectedImage] = useState(null);
   const knownIncomingRequestIds = useRef(new Set());
   const didLoadRequests = useRef(false);
+  const loggedInProfileIdRef = useRef(restoredProfileId);
+  loggedInProfileIdRef.current = loggedInProfileId;
+  const applyingRouteUntilRef = useRef(0);
+  const fetchedConversationIdRef = useRef(null);
+
+  function resetToLogin() {
+    clearStoredSession();
+    setLoggedInProfileId(null);
+    setSelectedProfileId(null);
+    setMatches([]);
+    setReport(null);
+    setIsAssistantOpen(false);
+    setIsRequestCenterOpen(false);
+    setSelectedConversationId(null);
+    setPersonMessages([]);
+    setIsProfileModalOpen(false);
+    setAiMessages([]);
+  }
+
+  function applyRoute(route) {
+    applyingRouteUntilRef.current = Date.now() + 400;
+    if (route.view === "login" || !loggedInProfileIdRef.current) {
+      if (route.view !== "login") {
+        window.history.replaceState({ soulsync: true }, "", "#/login");
+      }
+      resetToLogin();
+      return;
+    }
+    setSelectedProfileId(route.profileId);
+    if (route.view === "matches") setReport(null);
+    setIsAssistantOpen(route.modal === "advisor");
+    if (route.modal === "advisor") {
+      setAiMessages((current) => (current.length ? current : [AI_GREETING]));
+    }
+    setIsRequestCenterOpen(route.modal === "requests");
+    setIsProfileModalOpen(route.modal === "my-profile");
+    setSelectedConversationId(route.conversationId);
+    if (!route.conversationId) setPersonMessages([]);
+  }
+
+  // Seed an in-app history stack (login -> matches -> profile -> modal) so
+  // browser Back walks views instead of leaving the site, even after reload.
+  useEffect(() => {
+    if (!window.__soulsyncHistorySeeded) {
+      window.__soulsyncHistorySeeded = true;
+      const target = routeHash({
+        loggedInProfileId: restoredProfileId,
+        selectedProfileId: restoredProfileId ? initialRoute.profileId : null,
+        selectedConversationId: restoredProfileId ? initialRoute.conversationId : null,
+        isAssistantOpen: initialRoute.modal === "advisor",
+        isRequestCenterOpen: initialRoute.modal === "requests",
+        isProfileModalOpen: initialRoute.modal === "my-profile",
+      });
+      const stack = ["#/login"];
+      if (restoredProfileId) {
+        stack.push("#/matches");
+        if (initialRoute.profileId) stack.push(`#/profile/${initialRoute.profileId}`);
+        if (!stack.includes(target)) stack.push(target);
+      }
+      window.history.replaceState({ soulsync: true }, "", stack[0]);
+      stack.slice(1).forEach((hash) =>
+        window.history.pushState({ soulsync: true }, "", hash),
+      );
+    }
+    const onPopState = () => applyRoute(parseRoute());
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Push a history entry whenever the visible view/modal changes in-app.
+  useEffect(() => {
+    const target = routeHash({
+      loggedInProfileId,
+      selectedProfileId,
+      selectedConversationId,
+      isAssistantOpen,
+      isRequestCenterOpen,
+      isProfileModalOpen,
+    });
+    if (window.location.hash === target) return;
+    if (Date.now() < applyingRouteUntilRef.current) return;
+    window.history.pushState({ soulsync: true }, "", target);
+  }, [loggedInProfileId, selectedProfileId, selectedConversationId, isAssistantOpen, isRequestCenterOpen, isProfileModalOpen]);
+
+  // Closing a modal via Back keeps history consistent (Back reopens nothing).
+  function closeViaHistory(segment, fallback) {
+    if (window.location.hash.includes(segment)) window.history.back();
+    else fallback();
+  }
 
   useEffect(() => {
     fetchProfiles();
@@ -420,8 +588,17 @@ function App() {
         throw new Error("Profile API unavailable");
       }
       const apiProfiles = await response.json();
-      setProfiles(withPhotos(apiProfiles));
+      const decorated = withPhotos(apiProfiles);
+      const session = readStoredSession();
+      setProfiles(
+        session && !decorated.some((candidate) => candidate.id === session.profile.id)
+          ? upsertProfile(decorated, withPhoto(session.profile))
+          : decorated,
+      );
       setStatus("Live profile database connected");
+      if (loggedInProfileIdRef.current) {
+        fetchMatches(loggedInProfileIdRef.current);
+      }
     } catch {
       setStatus(
         "Preview mode. Spring Boot will replace these profiles when it is running.",
@@ -459,7 +636,7 @@ function App() {
     );
 
     // Logout
-    setLoggedInProfileId(null);
+    resetToLogin();
 
     alert("✅ Account deleted successfully!");
 
@@ -476,6 +653,7 @@ function App() {
     setProfiles((currentProfiles) =>
       upsertProfile(currentProfiles, decoratedProfile),
     );
+    storeSession(decoratedProfile);
     setLoggedInProfileId(decoratedProfile.id);
     setSelectedProfileId(null);
     setReport(null);
@@ -618,16 +796,13 @@ if (selectedImage) {
   }
 
   function openProfile(profileId) {
+    // Push the profile entry first; the route effect then pushes
+    // /advisor on top, so Back closes the advisor before leaving.
+    window.history.pushState({ soulsync: true }, "", `#/profile/${Number(profileId)}`);
     setSelectedProfileId(Number(profileId));
     setReport(null);
     setIsAssistantOpen(true);
-    setAiMessages([
-      {
-        role: "assistant",
-        content:
-          "Let me help you. Ask me whether this profile is suitable, what may be good, what may be risky, or what to ask before family talks.",
-      },
-    ]);
+    setAiMessages([AI_GREETING]);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -805,16 +980,11 @@ if (selectedImage) {
     }
   }
 
-  async function openConversation(conversation) {
-    const decoratedConversation = withPhotosOnConversation(conversation);
-    setConversations((currentConversations) =>
-      upsertConversation(currentConversations, decoratedConversation),
-    );
-    setSelectedConversationId(conversation.id);
-    setIsRequestCenterOpen(false);
+  async function fetchConversationMessages(conversationId) {
+    fetchedConversationIdRef.current = conversationId;
     try {
       const response = await fetch(
-        `${API_BASE_URL}/conversations/${conversation.id}/messages?profileId=${loggedInProfileId}`,
+        `${API_BASE_URL}/conversations/${conversationId}/messages?profileId=${loggedInProfileIdRef.current}`,
       );
       if (!response.ok) {
         throw new Error("Messages API unavailable");
@@ -823,6 +993,28 @@ if (selectedImage) {
     } catch {
       setPersonMessages([]);
     }
+  }
+
+  // Restore chat messages after reload / Back into a chat route.
+  useEffect(() => {
+    if (
+      selectedConversationId &&
+      fetchedConversationIdRef.current !== selectedConversationId
+    ) {
+      fetchConversationMessages(selectedConversationId);
+    }
+    if (!selectedConversationId) fetchedConversationIdRef.current = null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedConversationId]);
+
+  async function openConversation(conversation) {
+    const decoratedConversation = withPhotosOnConversation(conversation);
+    setConversations((currentConversations) =>
+      upsertConversation(currentConversations, decoratedConversation),
+    );
+    setSelectedConversationId(conversation.id);
+    setIsRequestCenterOpen(false);
+    fetchConversationMessages(conversation.id);
   }
 
   async function sendPersonMessage(message) {
@@ -894,22 +1086,27 @@ if (selectedImage) {
         profile={loggedInProfile}
         pendingRequestCount={pendingIncomingRequests.length}
         conversationCount={conversations.length}
-        onOpenRequestCenter={() => setIsRequestCenterOpen((open) => !open)}
+        onOpenRequestCenter={() =>
+          isRequestCenterOpen
+            ? closeViaHistory("/requests", () => setIsRequestCenterOpen(false))
+            : setIsRequestCenterOpen(true)
+        }
+        onGoMatches={() => {
+          setSelectedProfileId(null);
+          setReport(null);
+          setIsAssistantOpen(false);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }}
+        onOpenAdvisor={() => {
+          if (selectedProfileId) setIsAssistantOpen(true);
+          else document.getElementById("matches")?.scrollIntoView({ behavior: "smooth" });
+        }}
         onDeleteAccount={handleDeleteAccount}
         onOpenProfile={() => {
           console.log("Opening Modal");
           setIsProfileModalOpen(true);
         }}
-        onLogout={() => {
-          setLoggedInProfileId(null);
-          setSelectedProfileId(null);
-          setMatches([]);
-          setReport(null);
-          setIsAssistantOpen(false);
-          setIsRequestCenterOpen(false);
-          setSelectedConversationId(null);
-          setPersonMessages([]);
-        }}
+        onLogout={resetToLogin}
       />
 
       {isRequestCenterOpen && (
@@ -917,7 +1114,7 @@ if (selectedImage) {
           loggedInProfile={loggedInProfile}
           requests={interestRequests}
           conversations={conversations}
-          onClose={() => setIsRequestCenterOpen(false)}
+          onClose={() => closeViaHistory("/requests", () => setIsRequestCenterOpen(false))}
           onAccept={acceptInterest}
           onDecline={declineInterest}
           onOpenConversation={openConversation}
@@ -942,13 +1139,12 @@ if (selectedImage) {
           isAssistantOpen={isAssistantOpen}
           isReportLoading={isReportLoading}
           aiMessages={aiMessages}
-          onBack={() => {
-            setSelectedProfileId(null);
-            setReport(null);
-            setIsAssistantOpen(false);
-            setAiMessages([]);
-          }}
-          onToggleAssistant={() => setIsAssistantOpen((open) => !open)}
+          onBack={() => window.history.back()}
+          onToggleAssistant={() =>
+            isAssistantOpen
+              ? closeViaHistory("/advisor", () => setIsAssistantOpen(false))
+              : setIsAssistantOpen(true)
+          }
           onReport={() => createReport(selectedProfile.id)}
           onSendAiMessage={sendAiMessage}
           onSendInterest={() => sendInterest(selectedProfile.id)}
@@ -972,17 +1168,19 @@ if (selectedImage) {
           conversation={selectedConversation}
           loggedInProfile={loggedInProfile}
           messages={personMessages}
-          onClose={() => {
-            setSelectedConversationId(null);
-            setPersonMessages([]);
-          }}
+          onClose={() =>
+            closeViaHistory("/chat/", () => {
+              setSelectedConversationId(null);
+              setPersonMessages([]);
+            })
+          }
           onSendMessage={sendPersonMessage}
         />
       )}
       <EditProfileModal
         isOpen={isProfileModalOpen}
         profile={loggedInProfile}
-        onClose={() => setIsProfileModalOpen(false)}
+        onClose={() => closeViaHistory("/my-profile", () => setIsProfileModalOpen(false))}
         onSave={async (updatedProfile) => {
   try {
     console.log("Sending to backend:", updatedProfile);
@@ -1014,7 +1212,9 @@ if (selectedImage) {
     );
 
 
-    setIsProfileModalOpen(false);
+    storeSession(withPhotos([savedProfile])[0]);
+    if (window.location.hash.includes("/my-profile")) window.history.back();
+    else setIsProfileModalOpen(false);
 
     alert("✅ Profile Updated Successfully!");
 
@@ -1471,31 +1671,38 @@ function TopNav({
   pendingRequestCount,
   conversationCount,
   onOpenRequestCenter,
+  onGoMatches,
+  onOpenAdvisor,
   onOpenProfile,
   onDeleteAccount,
   onLogout,
 }) {
   const [showMenu, setShowMenu] = useState(false);
+  const navProfileRef = useRef(null);
   useEffect(() => {
-  const handleClickOutside = () => {
-    setShowMenu(false);
-  };
-
-  document.addEventListener("click", handleClickOutside);
-
-  return () => {
-    document.removeEventListener("click", handleClickOutside);
-  };
-}, []);
+    if (!showMenu) return undefined;
+    const handleClickOutside = (event) => {
+      if (!navProfileRef.current?.contains(event.target)) setShowMenu(false);
+    };
+    const handleKey = (event) => {
+      if (event.key === "Escape") setShowMenu(false);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [showMenu]);
   return (
     <nav className="top-nav">
-      <button className="brand-button" onClick={onLogout}>
+      <button className="brand-button" onClick={onGoMatches}>
         <span className="brand-mark small">SS</span>
         SoulSync AI
       </button>
       <div className="nav-links">
-        <a href="#matches">Matches</a>
-        <a href="#advisor">AI advisor</a>
+        <button type="button" onClick={onGoMatches}>Matches</button>
+        <button type="button" onClick={onOpenAdvisor}>AI advisor</button>
       </div>
       <button className="nav-request-button" onClick={onOpenRequestCenter}>
         Requests
@@ -1506,10 +1713,11 @@ function TopNav({
       </button>
       <div
         className="nav-profile"
-        onClick={(e) => {
-          e.stopPropagation();
-          setShowMenu(!showMenu);
-        }}
+        ref={navProfileRef}
+        role="button"
+        aria-haspopup="menu"
+        aria-expanded={showMenu}
+        onClick={() => setShowMenu((open) => !open)}
       >
         <img src={profile.photo} alt="" />
         <span>{profile.fullName}</span>
@@ -1517,7 +1725,7 @@ function TopNav({
         <ChevronDown size={18} className="dropdown-arrow" />
 
         {showMenu && (
-          <div className="profile-dropdown">
+          <div className="profile-dropdown" role="menu" onClick={(e) => e.stopPropagation()}>
 
             <div className="dropdown-header">
             <img src={profile.photo} alt="" className="dropdown-avatar" />
@@ -1543,7 +1751,13 @@ function TopNav({
               <ChevronRight size={16} />
             </button>
 
-            <button className="dropdown-item">
+            <button
+              className="dropdown-item"
+              onClick={() => {
+                setShowMenu(false);
+                onOpenProfile();
+              }}
+            >
               <div>
                 <Settings size={18} />
                 <span>Settings</span>
@@ -1551,7 +1765,13 @@ function TopNav({
               <ChevronRight size={16} />
             </button>
 
-            <button className="dropdown-item">
+            <button
+              className="dropdown-item"
+              onClick={() => {
+                setShowMenu(false);
+                onGoMatches();
+              }}
+            >
               <div>
                 <Heart size={18} />
                 <span>My Matches</span>
@@ -1561,7 +1781,13 @@ function TopNav({
 
             <div className="dropdown-divider"></div>
 
-            <button className="dropdown-item" onClick={onLogout}>
+            <button
+              className="dropdown-item"
+              onClick={() => {
+                setShowMenu(false);
+                onLogout();
+              }}
+            >
               <div>
                 <LogOut size={18} />
                 <span>Logout</span>
