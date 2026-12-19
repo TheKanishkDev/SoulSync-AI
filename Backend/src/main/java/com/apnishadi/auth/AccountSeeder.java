@@ -40,7 +40,7 @@ public class AccountSeeder implements CommandLineRunner {
 		seedEmails.put("Nisha Menon", "nisha@example.com");
 
 		seedEmails.forEach((fullName, email) ->
-				profileRepository.findByFullName(fullName).ifPresent(profile -> createAccount(email, profile)));
+				profileRepository.findFirstByFullNameOrderByIdAsc(fullName).ifPresent(profile -> createAccount(email, profile)));
 	}
 
 	private void createAccount(String email, Profile profile) {
