@@ -185,6 +185,37 @@ const fallbackProfiles = [
   ),
 ];
 
+function CinematicIntro() {
+  const [visible, setVisible] = useState(() => {
+    try { return !window.sessionStorage.getItem("soulsync-intro-seen"); }
+    catch { return true; }
+  });
+  useEffect(() => {
+    if (!visible) return undefined;
+    try { window.sessionStorage.setItem("soulsync-intro-seen", "1"); } catch {}
+    const timer = window.setTimeout(() => setVisible(false), 3600);
+    return () => window.clearTimeout(timer);
+  }, [visible]);
+  if (!visible) return null;
+  return (
+    <div className="cinematic-intro" onClick={() => setVisible(false)} role="presentation">
+      <div className="intro-curtain intro-curtain-top" />
+      <div className="intro-curtain intro-curtain-bottom" />
+      <div className="intro-center">
+        <p className="intro-kicker">An invitation-only matrimony</p>
+        <div className="intro-title" aria-label="SoulSync">
+          {"SOULSYNC".split("").map((letter, index) => (
+            <span key={index} style={{ animationDelay: `${0.25 + index * 0.11}s` }}>{letter}</span>
+          ))}
+        </div>
+        <div className="intro-rule" />
+        <p className="intro-tagline">Meet with clarity, before families meet.</p>
+      </div>
+      <span className="intro-skip">Tap to enter</span>
+    </div>
+  );
+}
+
 function App() {
   const [profiles, setProfiles] = useState(fallbackProfiles);
   const [loggedInProfileId, setLoggedInProfileId] = useState(null);
@@ -745,6 +776,7 @@ if (selectedImage) {
 
   return (
     <main>
+      <CinematicIntro />
       <TopNav
         profile={loggedInProfile}
         pendingRequestCount={pendingIncomingRequests.length}
@@ -935,6 +967,7 @@ function LoginScreen({ onLogin, onSignup, status, error, isLoading }) {
 
   return (
     <main className="login-page">
+      <CinematicIntro />
       <section className="login-visual">
         <img
           src={LOGIN_HERO_PHOTO}
