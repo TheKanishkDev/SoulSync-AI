@@ -216,6 +216,108 @@ function CinematicIntro() {
   );
 }
 
+function CinematicFX() {
+  const canvasRef = useRef(null);
+  const glowRef = useRef(null);
+  useEffect(() => {
+    const fine = window.matchMedia("(pointer: fine)").matches;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const root = document.documentElement;
+    let raf = 0, tx = 0, ty = 0, cx = 0, cy = 0, gx = innerWidth / 2, gy = innerHeight / 2, tgx = gx, tgy = gy;
+    const onMove = (e) => {
+      tx = (e.clientX / innerWidth - 0.5) * 2;
+      ty = (e.clientY / innerHeight - 0.5) * 2;
+      tgx = e.clientX; tgy = e.clientY;
+      const card = e.target.closest?.(".match-card, .metric, .detail-photo-frame");
+      if (card) {
+        const r = card.getBoundingClientRect();
+        const px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
+        card.style.setProperty("--ry", `${(0.5 - py) * 7}deg`);
+        card.style.setProperty("--rx", `${(px - 0.5) * 9}deg`);
+        card.style.setProperty("--gx", `${px * 100}%`);
+        card.style.setProperty("--gy", `${py * 100}%`);
+      }
+    };
+    const onLeaveCard = (e) => {
+      const card = e.target.closest?.(".match-card, .metric, .detail-photo-frame");
+      if (card && !card.contains(e.relatedTarget)) {
+        card.style.setProperty("--rx", "0deg"); card.style.setProperty("--ry", "0deg");
+      }
+    };
+    const onScroll = () => root.style.setProperty("--sy", `${Math.min(scrollY, 900)}`);
+    const loop = () => {
+      cx += (tx - cx) * 0.045; cy += (ty - cy) * 0.045;
+      gx += (tgx - gx) * 0.16; gy += (tgy - gy) * 0.16;
+      root.style.setProperty("--mx", cx.toFixed(3));
+      root.style.setProperty("--my", cy.toFixed(3));
+      if (glowRef.current) glowRef.current.style.transform = `translate(${gx}px, ${gy}px) translate(-50%,-50%)`;
+      raf = requestAnimationFrame(loop);
+    };
+    if (fine && !reduced) {
+      addEventListener("mousemove", onMove, { passive: true });
+      document.addEventListener("mouseout", onLeaveCard);
+      raf = requestAnimationFrame(loop);
+    }
+    addEventListener("scroll", onScroll, { passive: true }); onScroll();
+
+    // Scroll cinema: reveal on enter (JS-added class, so no-JS stays visible)
+    let io;
+    const watch = () => {
+      document.querySelectorAll(".match-card,.metric,.section-heading,.info-block,.score-row,.profile-signature,.recommendation,.ai-narrative")
+        .forEach((el) => { if (!el.classList.contains("fx-reveal")) { el.classList.add("fx-reveal"); io?.observe(el); } });
+    };
+    if (!reduced && "IntersectionObserver" in window) {
+      io = new IntersectionObserver((es) => es.forEach((e) => {
+        if (e.isIntersecting) { e.target.classList.add("in-view"); io.unobserve(e.target); }
+      }), { threshold: 0.12, rootMargin: "0px 0px -6% 0px" });
+      watch();
+      const mo = new MutationObserver(watch);
+      mo.observe(document.body, { childList: true, subtree: true });
+      var cleanupMo = () => mo.disconnect();
+    }
+
+    // Gold dust canvas
+    const canvas = canvasRef.current;
+    let dustRaf = 0;
+    if (canvas && !reduced) {
+      const ctx = canvas.getContext("2d");
+      let W, H, parts = [];
+      const resize = () => {
+        W = canvas.width = innerWidth; H = canvas.height = innerHeight;
+        parts = Array.from({ length: Math.min(70, W / 22) }, () => ({
+          x: Math.random() * W, y: Math.random() * H,
+          r: 0.6 + Math.random() * 1.9, s: 0.12 + Math.random() * 0.4,
+          drift: Math.random() * Math.PI * 2, a: 0.25 + Math.random() * 0.55,
+        }));
+      };
+      resize(); addEventListener("resize", resize);
+      const tick = () => {
+        ctx.clearRect(0, 0, W, H);
+        for (const p of parts) {
+          p.y -= p.s; p.drift += 0.004; p.x += Math.sin(p.drift) * 0.25;
+          if (p.y < -4) { p.y = H + 4; p.x = Math.random() * W; }
+          const tw = 0.65 + 0.35 * Math.sin(p.drift * 3);
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7);
+          ctx.fillStyle = `rgba(246,223,168,${(p.a * tw).toFixed(3)})`;
+          ctx.shadowColor = "rgba(217,179,108,0.9)"; ctx.shadowBlur = 6; ctx.fill();
+        }
+        dustRaf = requestAnimationFrame(tick);
+      };
+      tick();
+      var cleanupDust = () => { cancelAnimationFrame(dustRaf); removeEventListener("resize", resize); };
+    }
+    return () => {
+      cancelAnimationFrame(raf); io?.disconnect(); cleanupMo?.(); cleanupDust?.();
+      removeEventListener("mousemove", onMove); removeEventListener("scroll", onScroll);
+      document.removeEventListener("mouseout", onLeaveCard);
+    };
+  }, []);
+  return (<>
+    <canvas ref={canvasRef} className="gold-dust" aria-hidden="true" />
+    <div ref={glowRef} className="cursor-glow" aria-hidden="true" />
+  </>);
+}
+
 function App() {
   const [profiles, setProfiles] = useState(fallbackProfiles);
   const [loggedInProfileId, setLoggedInProfileId] = useState(null);
@@ -777,6 +879,7 @@ if (selectedImage) {
   return (
     <main>
       <CinematicIntro />
+      <CinematicFX />
       <TopNav
         profile={loggedInProfile}
         pendingRequestCount={pendingIncomingRequests.length}
@@ -968,6 +1071,7 @@ function LoginScreen({ onLogin, onSignup, status, error, isLoading }) {
   return (
     <main className="login-page">
       <CinematicIntro />
+      <CinematicFX />
       <section className="login-visual">
         <img
           src={LOGIN_HERO_PHOTO}
@@ -1490,6 +1594,16 @@ function Dashboard({ profile, matches, status, onOpenProfile, onReport, onLogout
           </div>
         </div>
       </section>
+
+      <div className="cinema-marquee" aria-hidden="true">
+        <div className="cinema-marquee-track">
+          {[0, 1].map((copy) => (
+            <span key={copy}>
+              12 compatibility signals&nbsp;&nbsp;✦&nbsp;&nbsp;AI private advisor&nbsp;&nbsp;✦&nbsp;&nbsp;1:1 profile comparison&nbsp;&nbsp;✦&nbsp;&nbsp;Meet with clarity, before families meet&nbsp;&nbsp;✦&nbsp;&nbsp;
+            </span>
+          ))}
+        </div>
+      </div>
 
       <section className="match-section" id="matches">
         <div className="section-heading">
