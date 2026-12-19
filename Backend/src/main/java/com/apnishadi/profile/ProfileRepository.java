@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Optional;
 
 public interface ProfileRepository extends JpaRepository<Profile, Long> {
-	Optional<Profile> findByFullName(String fullName);
+	Optional<Profile> findFirstByFullNameOrderByIdAsc(String fullName);
 
 	@Query("""
 			select p from Profile p
