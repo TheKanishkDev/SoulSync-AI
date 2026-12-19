@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { createRoot } from "react-dom/client";
 import "./app.css";
+import "./cinematic.css";
 import EditProfileModal from "./EditProfileModal";
 
 const API_BASE_URL =
