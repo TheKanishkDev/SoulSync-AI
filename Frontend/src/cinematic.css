@@ -503,7 +503,7 @@ main { background: #070304; }
 
 /* dashboard scroll cinema */
 .dashboard-hero { background-attachment: scroll; }
-.dashboard-hero > div { transform: translateY(calc(var(--sy) * .22px)); opacity: calc(1 - var(--sy) / 1400); }
+.dashboard-hero > div { transform: translateY(calc(var(--sy) * .22px)); opacity: max(.55, calc(1 - var(--sy) / 1400)); }
 .dashboard-hero > div > * { animation: rise-in 1.4s var(--ease-cinema) backwards; }
 .dashboard-hero h1 { transform: translate(calc(var(--mx) * 9px), calc(var(--my) * 6px)); transition: transform .6s ease-out; }
 .cinema-marquee {
@@ -577,3 +577,7 @@ main { background: #070304; }
   .fx-reveal { opacity: 1; transform: none; filter: none; }
   .cinema-marquee-track { animation: none; }
 }
+
+/* FAILSAFE: reveal can never trap content invisible */
+@keyframes fx-failsafe { to { opacity: 1; transform: none; filter: blur(0); } }
+.fx-reveal:not(.in-view) { animation: fx-failsafe .8s ease 1.8s forwards; }

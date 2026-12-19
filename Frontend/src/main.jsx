@@ -245,6 +245,8 @@ function CinematicFX() {
       }
     };
     const onScroll = () => root.style.setProperty("--sy", `${Math.min(scrollY, 900)}`);
+    // View change (login -> dashboard): start at top, reset hero fade
+    window.scrollTo(0, 0); root.style.setProperty("--sy", "0");
     const loop = () => {
       cx += (tx - cx) * 0.045; cy += (ty - cy) * 0.045;
       gx += (tgx - gx) * 0.16; gy += (tgy - gy) * 0.16;
@@ -264,12 +266,20 @@ function CinematicFX() {
     let io;
     const watch = () => {
       document.querySelectorAll(".match-card,.metric,.section-heading,.info-block,.score-row,.profile-signature,.recommendation,.ai-narrative")
-        .forEach((el) => { if (!el.classList.contains("fx-reveal")) { el.classList.add("fx-reveal"); io?.observe(el); } });
+        .forEach((el) => {
+          if (el.classList.contains("fx-reveal")) return;
+          el.classList.add("fx-reveal");
+          const r = el.getBoundingClientRect();
+          if (r.top < innerHeight && r.bottom > 0) el.classList.add("in-view");
+          else io?.observe(el);
+          // Failsafe: content must NEVER stay hidden
+          setTimeout(() => el.classList.add("in-view"), 1400);
+        });
     };
     if (!reduced && "IntersectionObserver" in window) {
       io = new IntersectionObserver((es) => es.forEach((e) => {
         if (e.isIntersecting) { e.target.classList.add("in-view"); io.unobserve(e.target); }
-      }), { threshold: 0.12, rootMargin: "0px 0px -6% 0px" });
+      }), { threshold: 0, rootMargin: "0px 0px 12% 0px" });
       watch();
       const mo = new MutationObserver(watch);
       mo.observe(document.body, { childList: true, subtree: true });
