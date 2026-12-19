@@ -581,3 +581,82 @@ main { background: #070304; }
 /* FAILSAFE: reveal can never trap content invisible */
 @keyframes fx-failsafe { to { opacity: 1; transform: none; filter: blur(0); } }
 .fx-reveal:not(.in-view) { animation: fx-failsafe .8s ease 1.8s forwards; }
+
+/* ===== GRAND CENTERED PANELS: AI advisor / private chat / requests =====
+   Was: small 25rem popover pinned bottom-right, transform-origin bottom
+   right — appeared low/down. Now: grand centered cinematic modal. */
+.grand-backdrop {
+  position: fixed; inset: 0; z-index: 1200;
+  display: grid; place-items: center; padding: clamp(.75rem, 3vh, 2rem) clamp(.75rem, 3vw, 2rem);
+  background: radial-gradient(ellipse 80% 60% at 50% 42%, rgba(110,20,40,.34), transparent 65%),
+              rgba(3,1,2,.72);
+  backdrop-filter: blur(16px) saturate(1.25); -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  animation: backdrop-in .45s ease both;
+}
+@keyframes backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+.grand-backdrop > .assistant-popover,
+.grand-backdrop > .person-chat-popover,
+.grand-backdrop > .request-center {
+  position: relative !important; inset: auto !important; right: auto !important;
+  bottom: auto !important; top: auto !important; left: auto !important;
+  width: min(46rem, 100%) !important; max-width: 100%;
+  height: min(52rem, 90dvh) !important; max-height: 90dvh !important;
+  margin: 0 !important; padding: 0 !important; overflow: hidden;
+  display: flex; flex-direction: column;
+  border-radius: 30px !important;
+  background: linear-gradient(165deg, rgba(38,16,22,.96), rgba(9,4,6,.98)) !important;
+  border: 1px solid rgba(217,179,108,.5) !important;
+  box-shadow: 0 70px 160px rgba(0,0,0,.9), 0 0 90px rgba(217,179,108,.14),
+              inset 0 1px 0 rgba(246,223,168,.25) !important;
+  transform-origin: center center !important;
+  animation: grand-pop .7s var(--ease-cinema) both !important;
+}
+@keyframes grand-pop {
+  from { opacity: 0; transform: perspective(1100px) rotateX(10deg) translateY(46px) scale(.94); filter: blur(6px); }
+  60% { opacity: 1; filter: blur(0); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+.grand-backdrop > .request-center { height: auto !important; overflow-y: auto; padding: 1.6rem !important; }
+.assistant-chat-header, .person-chat-header {
+  padding: 1.35rem 1.6rem !important; flex: none;
+  background: linear-gradient(180deg, rgba(217,179,108,.1), transparent);
+  border-bottom: 1px solid rgba(217,179,108,.3) !important;
+}
+.assistant-chat-header h3, .person-chat-header h3, .request-center h3 {
+  font-family: var(--serif); font-size: clamp(1.7rem, 4vw, 2.4rem); line-height: 1.08;
+  background: linear-gradient(95deg, #fff8e6, var(--gold-2) 60%, var(--gold));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.assistant-avatar { width: 4rem !important; font-size: 1.15rem; }
+.assistant-close {
+  flex: none; padding: .55rem 1.05rem; border-radius: 99px; cursor: pointer;
+  border: 1px solid rgba(217,179,108,.45); color: var(--gold-2) !important;
+  background: rgba(217,179,108,.08); letter-spacing: .12em; text-transform: uppercase;
+  font-size: .72rem; font-weight: 700; transition: all .35s ease;
+}
+.assistant-close:hover { background: rgba(217,179,108,.22); transform: translateY(-1px); }
+.chat-window, .person-chat-window {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  padding: 1.4rem 1.6rem !important; gap: .85rem;
+}
+.chat-bubble, .person-message { max-width: 82%; font-size: 1.02rem; }
+.assistant-form, .person-chat-form {
+  flex: none; padding: 1.1rem 1.6rem 1.35rem !important;
+  border-top: 1px solid rgba(217,179,108,.3) !important;
+  background: linear-gradient(0deg, rgba(217,179,108,.07), transparent);
+}
+.assistant-form textarea, .person-chat-form textarea { min-height: 4.2rem; border-radius: 18px !important; }
+@media (max-width: 640px) {
+  .grand-backdrop { padding: 0; place-items: end center; }
+  .grand-backdrop > .assistant-popover,
+  .grand-backdrop > .person-chat-popover,
+  .grand-backdrop > .request-center {
+    width: 100% !important; height: 94dvh !important; max-height: 94dvh !important;
+    border-radius: 28px 28px 0 0 !important;
+  }
+  .chat-window, .person-chat-window { padding: 1rem !important; }
+  .assistant-form, .person-chat-form { padding: .9rem 1rem 1.1rem !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .grand-backdrop, .grand-backdrop > * { animation: none !important; }
+}

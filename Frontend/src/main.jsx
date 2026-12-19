@@ -1833,16 +1833,23 @@ function AssistantPopover({ messages, onClose, onReport, onSendMessage }) {
   const [message, setMessage] = useState(
     "Is this a good match for me? Tell me honestly.",
   );
+  useEffect(() => {
+    const onKey = (e) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = ""; };
+  }, [onClose]);
 
   return (
-    <div className="assistant-popover">
+    <div className="grand-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="assistant-popover" role="dialog" aria-modal="true" aria-label="Chat with AI advisor">
       <div className="assistant-chat-header">
         <div className="assistant-avatar">AI</div>
         <div>
           <p className="eyebrow">Real AI assistant</p>
           <h3>Let me help you.</h3>
         </div>
-        <button className="assistant-close" onClick={onClose}>
+        <button className="assistant-close" onClick={onClose} aria-label="Close AI advisor">
           Close
         </button>
       </div>
@@ -1870,6 +1877,7 @@ function AssistantPopover({ messages, onClose, onReport, onSendMessage }) {
         }}
       >
         <textarea
+          autoFocus
           value={message}
           onChange={(event) => setMessage(event.target.value)}
           placeholder="Ask about this match, family, career, city, children plans..."
@@ -1882,6 +1890,7 @@ function AssistantPopover({ messages, onClose, onReport, onSendMessage }) {
           <button className="primary-button small">Ask AI</button>
         </div>
       </form>
+    </div>
     </div>
   );
 }
@@ -1902,9 +1911,17 @@ function RequestCenter({
     (request) => request.senderProfile.id === loggedInProfile.id,
   );
 
+  useEffect(() => {
+    const onKey = (e) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = ""; };
+  }, [onClose]);
+
   return (
-    <aside className="request-center">
-      <button className="assistant-close" onClick={onClose}>
+    <div className="grand-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <aside className="request-center" role="dialog" aria-modal="true" aria-label="Requests and chats">
+      <button className="assistant-close" onClick={onClose} aria-label="Close requests">
         Close
       </button>
       <p className="eyebrow">Requests and chats</p>
@@ -1975,6 +1992,7 @@ function RequestCenter({
         )}
       </div>
     </aside>
+    </div>
   );
 }
 
@@ -2047,16 +2065,23 @@ function PersonChatPopover({
     conversation,
     loggedInProfile.id,
   );
+  useEffect(() => {
+    const onKey = (e) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = ""; };
+  }, [onClose]);
 
   return (
-    <aside className="person-chat-popover">
+    <div className="grand-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <aside className="person-chat-popover" role="dialog" aria-modal="true" aria-label="Private chat">
       <div className="person-chat-header">
         <img src={otherProfile.photo} alt="" />
         <div>
           <p className="eyebrow">Private chat</p>
           <h3>{otherProfile.fullName}</h3>
         </div>
-        <button className="assistant-close" onClick={onClose}>
+        <button className="assistant-close" onClick={onClose} aria-label="Close private chat">
           Close
         </button>
       </div>
@@ -2091,6 +2116,7 @@ function PersonChatPopover({
         }}
       >
         <textarea
+          autoFocus
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           placeholder={`Write to ${firstName(otherProfile.fullName)}...`}
@@ -2099,6 +2125,7 @@ function PersonChatPopover({
         <button className="primary-button small">Send</button>
       </form>
     </aside>
+    </div>
   );
 }
 
