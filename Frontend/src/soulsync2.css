@@ -1674,3 +1674,49 @@ html[data-theme="light"] .login-visual .ss2-network canvas{opacity:.34}
 .ss2-deck-end-actions{display:flex;gap:.8rem;justify-content:center;margin-top:1.4rem;flex-wrap:wrap}
 @media(max-width:640px){.ss2-deck{min-height:34rem;width:94vw}.ss2-deck-photo{aspect-ratio:4/3.9}.ss2-deck-btn{width:4rem;height:4rem}.ss2-deck-btn.connect{width:4.6rem;height:4.6rem}.ss2-deck-actions{gap:.55rem}}
 @media(prefers-reduced-motion:reduce){.ss2-deck-card.top{transition:none!important}.ss2-deck-btn{transition:none}}
+
+/* ===== Live visual fixes: alive hero layout + discover photo/chip ===== */
+/* Legacy .dashboard-hero is display:flex and caps direct divs at 40-64rem,
+   which squeezed the alive grid into the right half beside the ticker. */
+.ss2-alive-hero{display:block!important;align-items:initial!important}
+.ss2-alive-hero>.ss2-alive-grid{
+  width:100%!important;max-width:88rem!important;margin:0 auto!important;
+  transform:none!important;opacity:1!important;animation:none!important;
+  grid-template-columns:minmax(0,1.08fr) minmax(21rem,.92fr);
+  gap:clamp(1.75rem,3.5vw,3.25rem)}
+.ss2-alive-hero>.ss2-ticker{width:auto!important;max-width:none!important;
+  transform:none!important;opacity:1!important;animation:none!important}
+.ss2-alive-copy,.ss2-spotlight{min-width:0}
+.ss2-alive-copy{position:relative;z-index:1}
+.ss2-alive-copy h1{max-width:none!important;transform:none!important;overflow-wrap:break-word}
+.ss2-spotlight{position:relative;z-index:1;width:100%;margin-bottom:2.4rem}
+@media(max-width:1080px){
+  .ss2-alive-hero>.ss2-alive-grid{grid-template-columns:minmax(0,1fr) minmax(19rem,.9fr);gap:1.75rem}
+}
+@media(max-width:980px){
+  .ss2-alive-hero>.ss2-alive-grid{grid-template-columns:minmax(0,1fr)}
+  .ss2-spotlight{max-width:34rem}
+}
+/* Brighter photos, lighter scrims */
+.match-card img,.ss2-deck-photo img{
+  filter:brightness(1.18) saturate(1.08) contrast(1.02)!important}
+.match-card:hover img{filter:brightness(1.22) saturate(1.1) contrast(1.02)!important}
+.ss2-spotlight-photo img{filter:brightness(1.16) saturate(1.07) contrast(1.02)!important}
+.match-image-wrap::after{height:20%!important;
+  background:linear-gradient(180deg,transparent,rgba(8,6,10,.28))!important}
+.ss2-deck-shade{height:26%!important;
+  background:linear-gradient(0deg,rgba(11,9,13,.42),transparent)!important}
+.ss2-spotlight-shade{background:linear-gradient(180deg,transparent 62%,rgba(8,6,10,.4))!important}
+.fx-reveal{opacity:.85}
+/* Score chip fully inside the arch, above photo + scrim */
+.match-image-wrap .score-chip{
+  top:1.35rem!important;right:2.35rem!important;left:auto!important;bottom:auto!important;
+  z-index:5!important;max-width:calc(100% - 4.7rem)}
+.ss2-deck-photo .score-chip{
+  top:2.15rem!important;left:50%!important;right:auto!important;bottom:auto!important;
+  transform:translateX(-50%)!important;z-index:5!important;
+  max-width:calc(100% - 5rem);background:rgba(11,9,13,.82)!important}
+@media(max-width:640px){
+  .match-image-wrap .score-chip{top:1.15rem!important;right:1.9rem!important;max-width:calc(100% - 3.8rem)}
+  .ss2-deck-photo .score-chip{top:1.9rem!important;max-width:calc(100% - 4rem)}
+}
