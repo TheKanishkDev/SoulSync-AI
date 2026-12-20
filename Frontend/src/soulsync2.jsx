@@ -4,6 +4,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Check,
+  ChevronDown,
   Heart,
   MessageCircle,
   Moon,
@@ -944,9 +945,42 @@ function questionForInterest(interest) {
 
 /**
  * "SoulSync noticed" shared ground + 2–3 ready openers.
- * Props: { me, other, onUse(text), className? }
+ * Compact, collapsible bar (sits above the chat composer, never in the
+ * middle of the conversation). Dismissing with the X is remembered per
+ * conversation via localStorage when `dismissKey` is supplied.
+ * Props: { me, other, onUse(text), className?, dismissKey? }
  */
-export function ConversationStarters({ me, other, onUse, className = "" }) {
+const OPENERS_DISMISSED_PREFIX = "soulsync-openers-dismissed:";
+
+function openersDismissed(dismissKey) {
+  if (!dismissKey) return false;
+  try {
+    return window.localStorage.getItem(OPENERS_DISMISSED_PREFIX + dismissKey) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function ConversationStarters({ me, other, onUse, className = "", dismissKey = "" }) {
+  const [dismissed, setDismissed] = useState(() => openersDismissed(dismissKey));
+  const [expanded, setExpanded] = useState(false);
+
+  // A different conversation gets its own dismissed/expanded state.
+  useEffect(() => {
+    setDismissed(openersDismissed(dismissKey));
+    setExpanded(false);
+  }, [dismissKey]);
+
+  const dismiss = () => {
+    setDismissed(true);
+    if (dismissKey) {
+      try {
+        window.localStorage.setItem(OPENERS_DISMISSED_PREFIX + dismissKey, "1");
+      } catch {
+        /* storage unavailable — dismissal still applies for this session */
+      }
+    }
+  };
   const model = useMemo(() => {
     const safeMe = me && typeof me === "object" ? me : {};
     const safeOther = other && typeof other === "object" ? other : {};
@@ -1016,27 +1050,65 @@ export function ConversationStarters({ me, other, onUse, className = "" }) {
 
   const canUse = typeof onUse === "function";
 
+  if (dismissed) return null;
+
   return (
-    <section className={`ss2-starters ${className}`.trim()} aria-label="Conversation starters">
-      <InsightLabel />
-      <p className="ss2-starters-noticed">{model.noticed}</p>
-      <ul className="ss2-starters-list">
-        {model.starters.map((starter) => (
-          <li key={starter} className="ss2-starter">
-            <MessageCircle className="ss2-starter-icon" size={16} aria-hidden="true" />
-            <p className="ss2-starter-text">{starter}</p>
-            <button
-              type="button"
-              className="ss2-starter-use"
-              disabled={!canUse}
-              onClick={() => canUse && onUse(starter)}
-            >
-              Use this opener
-              <ArrowUpRight size={14} aria-hidden="true" />
-            </button>
-          </li>
-        ))}
-      </ul>
+    <section
+      className={`ss2-starters ss2-starters--compact ${expanded ? "is-expanded" : ""} ${className}`.trim()}
+      aria-label="Conversation starters"
+    >
+      <div className="ss2-starters-bar">
+        <button
+          type="button"
+          className="ss2-starters-toggle"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          <Sparkles size={15} aria-hidden="true" />
+          <span className="ss2-starters-bar-title">Opener ideas</span>
+          <span className="ss2-starters-bar-noticed">{model.noticed}</span>
+          <ChevronDown
+            className="ss2-starters-chevron"
+            size={16}
+            aria-hidden="true"
+          />
+        </button>
+        <button
+          type="button"
+          className="ss2-starters-dismiss"
+          aria-label="Dismiss opener ideas for this chat"
+          title="Dismiss"
+          onClick={dismiss}
+        >
+          <X size={15} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="ss2-starters-body" aria-hidden={!expanded}>
+        <div className="ss2-starters-body-inner">
+          <ul className="ss2-starters-list">
+            {model.starters.map((starter) => (
+              <li key={starter} className="ss2-starter">
+                <MessageCircle className="ss2-starter-icon" size={16} aria-hidden="true" />
+                <p className="ss2-starter-text">{starter}</p>
+                <button
+                  type="button"
+                  className="ss2-starter-use"
+                  disabled={!canUse}
+                  tabIndex={expanded ? 0 : -1}
+                  onClick={() => {
+                    if (!canUse) return;
+                    onUse(starter);
+                    setExpanded(false);
+                  }}
+                >
+                  Use this opener
+                  <ArrowUpRight size={14} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
     </section>
   );
 }

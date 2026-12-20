@@ -3411,16 +3411,10 @@ function PersonChatPopover({
         </button>
       </div>
 
-      <ConversationStarters
-        className="ss2-chat-starters"
-        me={loggedInProfile}
-        other={otherProfile}
-        onUse={(text) => setDraft(text)}
-      />
       <div className="person-chat-window">
         {messages.length === 0 ? (
           <p className="empty-chat">
-            You are connected. Say hello like a person, not a profile — a starter above can help.
+            You are connected. Say hello like a person, not a profile — an opener idea below can help.
           </p>
         ) : (
           messages.map((message) => {
@@ -3437,6 +3431,14 @@ function PersonChatPopover({
           })
         )}
       </div>
+
+      <ConversationStarters
+        className="ss2-chat-starters"
+        me={loggedInProfile}
+        other={otherProfile}
+        dismissKey={`${loggedInProfile.id}:${conversation.id ?? otherProfile.id}`}
+        onUse={(text) => setDraft(text)}
+      />
 
       <form
         className="person-chat-form"

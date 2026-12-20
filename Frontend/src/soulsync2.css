@@ -1976,3 +1976,45 @@ html[data-theme="light"] .ss2-detail-page .detail-photo-frame{
   .ss2-constellation-you,.ss2-constellation-node{animation:none!important}
   .ss2-constellation-node,.ss2-journey-actions button{transition:none}
 }
+
+/* ============ private-chat opener ideas: compact bar above composer ============ */
+/* Sits between the message window and the composer as one slim bar.
+   Collapsed by default so it never sits in the middle of the chat or
+   makes the layout jump; expands smoothly, dismiss (X) is remembered
+   per conversation. Overrides the older tall .ss2-starters block. */
+.ss2-chat-starters{flex:none;margin:.55rem 1rem 0;max-height:none;overflow:visible}
+.ss2-starters--compact{padding:0;gap:0;border-radius:1rem;overflow:hidden;
+  background:var(--ss2-surface-2);border:1px solid var(--ss2-line)}
+.ss2-starters-bar{display:flex;align-items:center;gap:.25rem;padding:.3rem .35rem .3rem .85rem}
+.ss2-starters-toggle{flex:1;min-width:0;display:flex;align-items:center;gap:.5rem;
+  min-height:2.5rem;padding:0;background:none;border:0;cursor:pointer;text-align:left;
+  color:var(--ss2-lavender);font:inherit}
+.ss2-starters-toggle:focus-visible,.ss2-starters-dismiss:focus-visible{
+  outline:2px solid var(--ss2-lavender);outline-offset:2px;border-radius:.6rem}
+.ss2-starters-bar-title{flex:none;font-size:.78rem;font-weight:800;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--ss2-lavender)}
+.ss2-starters-bar-noticed{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap;color:var(--ss2-muted);font-size:.86rem}
+.ss2-starters-chevron{flex:none;color:var(--ss2-muted);
+  transition:transform .35s cubic-bezier(.22,1,.36,1)}
+.ss2-starters--compact.is-expanded .ss2-starters-chevron{transform:rotate(180deg)}
+.ss2-starters-dismiss{flex:none;display:grid;place-items:center;width:2.5rem;height:2.5rem;
+  border:0;border-radius:.7rem;background:none;cursor:pointer;color:var(--ss2-muted);
+  transition:color .2s,background .2s}
+.ss2-starters-dismiss:hover{color:var(--ss2-text);background:var(--ss2-surface-3)}
+/* smooth expand/collapse without layout jitter */
+.ss2-starters-body{display:grid;grid-template-rows:0fr;visibility:hidden;
+  transition:grid-template-rows .38s cubic-bezier(.22,1,.36,1),visibility 0s linear .38s}
+.ss2-starters--compact.is-expanded .ss2-starters-body{grid-template-rows:1fr;visibility:visible;
+  transition:grid-template-rows .38s cubic-bezier(.22,1,.36,1)}
+.ss2-starters-body-inner{overflow:hidden;min-height:0}
+.ss2-starters--compact .ss2-starters-list{padding:.15rem .65rem .65rem;gap:.45rem}
+.ss2-starters--compact .ss2-starter{padding:.65rem .75rem;border-radius:.85rem}
+.ss2-starters--compact .ss2-starter-use{min-height:2.4rem}
+@media(max-width:560px){
+  .ss2-chat-starters{margin:.5rem .75rem 0}
+  .ss2-starters-bar-noticed{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .ss2-starters-body,.ss2-starters-chevron{transition:none!important}
+}
