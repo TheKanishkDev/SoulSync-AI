@@ -546,10 +546,14 @@ function App() {
     window.addEventListener("focus", resyncPush);
     fetchRequests(loggedInProfileId);
     fetchConversations(loggedInProfileId);
+    // 5s visible-only polling (was 15s): interest/chat badges feel instant
+    // without hammering the backend from background tabs. Open chat itself
+    // is WebSocket-instant; this only covers requests/conversation list.
     const intervalId = window.setInterval(() => {
+      if (document.hidden) return;
       fetchRequests(loggedInProfileId);
       fetchConversations(loggedInProfileId);
-    }, 15000);
+    }, 5000);
     return () => {
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", resyncPush);
@@ -1059,6 +1063,18 @@ if (selectedImage) {
     if (!selectedConversationId || !message.trim()) {
       return;
     }
+    // Instant local echo: show the message immediately, swap in the saved
+    // row when the API returns (removes perceived send lag entirely).
+    const tempId = -Date.now();
+    const optimistic = {
+      id: tempId,
+      conversationId: selectedConversationId,
+      senderProfileId: Number(loggedInProfileId),
+      message: message.trim(),
+      createdAt: new Date().toISOString(),
+      pending: true,
+    };
+    setPersonMessages((current) => [...current, optimistic]);
     try {
       const response = await fetch(
         `${API_BASE_URL}/conversations/${selectedConversationId}/messages`,
@@ -1076,9 +1092,15 @@ if (selectedImage) {
       }
       const savedMessage = await response.json();
       setPersonMessages((currentMessages) =>
-        upsertChatMessage(currentMessages, savedMessage),
+        upsertChatMessage(
+          currentMessages.filter((entry) => entry.id !== tempId),
+          savedMessage,
+        ),
       );
     } catch (error) {
+      setPersonMessages((currentMessages) =>
+        currentMessages.filter((entry) => entry.id !== tempId),
+      );
       setStatus(`Message was not sent: ${error.message}`);
     }
   }
