@@ -2,6 +2,7 @@ package com.apnishadi.connection;
 
 import com.apnishadi.profile.Profile;
 import com.apnishadi.profile.ProfileRepository;
+import com.apnishadi.push.PushService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -20,19 +21,22 @@ public class ConnectionService {
 	private final ConversationRepository conversationRepository;
 	private final ChatMessageRepository chatMessageRepository;
 	private final ChatMessageBroadcaster chatMessageBroadcaster;
+	private final PushService pushService;
 
 	public ConnectionService(
 			ProfileRepository profileRepository,
 			InterestRequestRepository interestRequestRepository,
 			ConversationRepository conversationRepository,
 			ChatMessageRepository chatMessageRepository,
-			ChatMessageBroadcaster chatMessageBroadcaster
+			ChatMessageBroadcaster chatMessageBroadcaster,
+			PushService pushService
 	) {
 		this.profileRepository = profileRepository;
 		this.interestRequestRepository = interestRequestRepository;
 		this.conversationRepository = conversationRepository;
 		this.chatMessageRepository = chatMessageRepository;
 		this.chatMessageBroadcaster = chatMessageBroadcaster;
+		this.pushService = pushService;
 	}
 
 	public List<InterestRequestResponse> getRequests(Long profileId, String box) {
@@ -60,7 +64,12 @@ public class ConnectionService {
 		InterestRequest request = new InterestRequest();
 		request.setSenderProfile(sender);
 		request.setReceiverProfile(receiver);
-		return InterestRequestResponse.from(interestRequestRepository.save(request));
+		InterestRequestResponse response =
+				InterestRequestResponse.from(interestRequestRepository.save(request));
+		safePush(receiver.getId(), "New interest \uD83D\uDC9B",
+				displayName(sender) + " sent you an interest request",
+				"/#/matches/requests");
+		return response;
 	}
 
 	@Transactional
@@ -69,12 +78,19 @@ public class ConnectionService {
 		if (!request.getReceiverProfile().getId().equals(receiverProfileId)) {
 			throw new ResponseStatusException(FORBIDDEN, "Only the receiver can accept this request");
 		}
+		boolean wasAlreadyAccepted = request.getStatus() == InterestRequestStatus.ACCEPTED;
 		request.setStatus(InterestRequestStatus.ACCEPTED);
 		request.setRespondedAt(OffsetDateTime.now());
 		interestRequestRepository.save(request);
 
 		Conversation conversation = conversationRepository.findByInterestRequestId(requestId)
 				.orElseGet(() -> createConversation(request));
+		if (!wasAlreadyAccepted) {
+			safePush(request.getSenderProfile().getId(), "Interest accepted \uD83D\uDC9B",
+					displayName(request.getReceiverProfile())
+							+ " accepted your interest \u2014 your private chat is open",
+					"/#/matches/chat/" + conversation.getId());
+		}
 		return ConversationResponse.from(conversation);
 	}
 
@@ -108,13 +124,47 @@ public class ConnectionService {
 		Conversation conversation = getConversation(conversationId);
 		requireParticipant(conversation, command.senderProfileId());
 
+		Profile sender = getProfile(command.senderProfileId());
 		ChatMessage message = new ChatMessage();
 		message.setConversation(conversation);
-		message.setSenderProfile(getProfile(command.senderProfileId()));
+		message.setSenderProfile(sender);
 		message.setMessage(command.message().trim());
 		ChatMessageResponse response = ChatMessageResponse.from(chatMessageRepository.save(message));
 		chatMessageBroadcaster.broadcast(response);
+		Profile recipient = conversation.getProfileOne().getId().equals(sender.getId())
+				? conversation.getProfileTwo()
+				: conversation.getProfileOne();
+		safePush(recipient.getId(), displayName(sender),
+				preview(message.getMessage()),
+				"/#/matches/chat/" + conversation.getId());
 		return response;
+	}
+
+	/**
+	 * Push is best-effort decoration on top of the real operation: it is
+	 * deferred to after-commit and async inside PushService, and this
+	 * guard makes doubly sure a push failure can never fail the request.
+	 */
+	private void safePush(Long profileId, String title, String body, String url) {
+		try {
+			pushService.sendToProfile(profileId, title, body, url);
+		} catch (Exception ignored) {
+			// Notifications must never break chat / interest flows.
+		}
+	}
+
+	private static String displayName(Profile profile) {
+		return profile.getFullName() == null || profile.getFullName().isBlank()
+				? "Someone"
+				: profile.getFullName().trim();
+	}
+
+	private static String preview(String message) {
+		if (message == null) {
+			return "";
+		}
+		String trimmed = message.trim();
+		return trimmed.length() <= 120 ? trimmed : trimmed.substring(0, 117) + "\u2026";
 	}
 
 	private Conversation createConversation(InterestRequest request) {
