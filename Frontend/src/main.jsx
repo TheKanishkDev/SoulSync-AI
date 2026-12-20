@@ -2033,7 +2033,6 @@ function TopNav({
           Messages
           {conversationCount > 0 && <small>{conversationCount}</small>}
         </button>
-        <button type="button" onClick={onOpenAdvisor}>SoulSync AI</button>
         <button type="button" onClick={onOpenProfile}>Profile</button>
       </div>
       <div className="mobile-top-actions">
