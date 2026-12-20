@@ -18,6 +18,8 @@ import java.security.Security;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -42,6 +44,11 @@ public class PushService {
 	private final String privateKey;
 	private final String subject;
 	private final ExecutorService executor;
+	private final ExecutorService sendExecutor;
+	/** In-memory subscription cache: avoids a TiDB roundtrip before every
+	 *  push (the DB is in Singapore, that query alone added visible lag).
+	 *  Invalidated on subscribe/unsubscribe/prune. */
+	private final ConcurrentHashMap<Long, List<PushSubscription>> subscriptionCache = new ConcurrentHashMap<>();
 
 	/** Null when push is disabled (keys missing/invalid). */
 	private nl.martijndwars.webpush.PushService webPush;
@@ -58,8 +65,15 @@ public class PushService {
 		this.subject = subject == null || subject.isBlank()
 				? "mailto:admin@soulsync.example"
 				: subject.trim();
-		this.executor = Executors.newFixedThreadPool(2, runnable -> {
+		this.executor = Executors.newFixedThreadPool(4, runnable -> {
 			Thread thread = new Thread(runnable, "soulsync-web-push");
+			thread.setDaemon(true);
+			return thread;
+		});
+		// Separate pool for per-device sends so parallel dispatch can never
+		// starve the dispatch pool that waits on it.
+		this.sendExecutor = Executors.newFixedThreadPool(8, runnable -> {
+			Thread thread = new Thread(runnable, "soulsync-web-push-send");
 			thread.setDaemon(true);
 			return thread;
 		});
@@ -89,6 +103,15 @@ public class PushService {
 	@PreDestroy
 	void shutdown() {
 		executor.shutdownNow();
+		sendExecutor.shutdownNow();
+	}
+
+	public void invalidateSubscriptionCache(Long profileId) {
+		if (profileId != null) subscriptionCache.remove(profileId);
+	}
+
+	public void invalidateSubscriptionCache() {
+		subscriptionCache.clear();
 	}
 
 	public boolean isEnabled() {
@@ -154,14 +177,14 @@ public class PushService {
 	}
 
 	private Map<String, Object> sendNow(Long profileId, String title, String body, String url) {
+		long dispatchStart = System.nanoTime();
 		Map<String, Object> stats = new LinkedHashMap<>();
 		stats.put("enabled", isEnabled());
 		stats.put("profileId", profileId);
-		int sent = 0;
-		int failed = 0;
 		List<PushSubscription> subscriptions;
 		try {
-			subscriptions = subscriptionRepository.findByProfileId(profileId);
+			subscriptions = subscriptionCache.computeIfAbsent(profileId,
+					id -> List.copyOf(subscriptionRepository.findByProfileId(id)));
 		} catch (Exception e) {
 			log.warn("Web Push subscription lookup failed for profile {}: {}", profileId, e.toString());
 			stats.put("subscriptions", 0);
@@ -169,9 +192,8 @@ public class PushService {
 			stats.put("failed", 1);
 			return stats;
 		}
-		log.info("Web Push to profile {}: {} subscription(s) on file.", profileId, subscriptions.size());
 		if (subscriptions.isEmpty()) {
-			log.warn("Web Push to profile {} skipped: NO subscription saved — device never enabled/synced.", profileId);
+			log.warn("Web Push to profile {} skipped: NO subscription saved \u2014 device never enabled/synced.", profileId);
 			stats.put("subscriptions", 0);
 			stats.put("sent", 0);
 			stats.put("failed", 0);
@@ -179,47 +201,73 @@ public class PushService {
 		}
 
 		String payload = buildPayload(title, body, url);
-		for (PushSubscription stored : subscriptions) {
+		// Short TTL: a chat alert that arrives 10 minutes late is useless and
+		// a 28-day TTL lets push services queue instead of waking the phone.
+		// Topic collapses queued duplicates for the same chat/request.
+		boolean isChat = url != null && url.contains("/chat/");
+		int ttlSeconds = isChat ? 120 : 900;
+		String topic = "soulsync-" + Integer.toHexString((url == null ? "/" : url).hashCode());
+
+		// Parallel dispatch: every device at once, not one-by-one.
+		List<CompletableFuture<Boolean>> futures = subscriptions.stream()
+				.map(stored -> CompletableFuture.supplyAsync(
+						() -> sendToSubscription(profileId, stored, payload, ttlSeconds, topic), sendExecutor))
+				.toList();
+		int sent = 0;
+		int failed = 0;
+		for (CompletableFuture<Boolean> future : futures) {
 			try {
-				// HIGH urgency so chat/interest alerts wake the phone promptly
-				// instead of waiting for a Doze maintenance window. The
-				// library default TTL (28 days) lets the push service queue
-				// the notification while the device is offline.
-				Notification notification = Notification.builder()
-						.endpoint(stored.getEndpoint())
-						.userPublicKey(stored.getP256dh())
-						.userAuth(stored.getAuth())
-						.payload(payload)
-						.urgency(Urgency.HIGH)
-						.build();
-				HttpResponse response = webPush.send(notification);
-				int status = response.getStatusLine().getStatusCode();
-				EntityUtils.consumeQuietly(response.getEntity());
-				if (status >= 200 && status < 300) {
-					sent++;
-					log.info("Web Push delivered to profile {} subscription {} (HTTP {}).", profileId, stored.getId(), status);
-				} else {
-					failed++;
-				}
-				if (status == 404 || status == 410) {
-					// Endpoint is gone (uninstalled / permission revoked) — prune it.
-					subscriptionRepository.delete(stored);
-					log.info("Pruned dead push subscription {} for profile {} (HTTP {}).",
-							stored.getId(), profileId, status);
-				} else if (status < 200 || status >= 300) {
-					log.warn("Web Push to profile {} returned HTTP {}.", profileId, status);
-				}
+				if (Boolean.TRUE.equals(future.join())) sent++; else failed++;
 			} catch (Exception e) {
 				failed++;
-				// Per-subscription isolation: one bad device never blocks the rest.
-				log.warn("Web Push to subscription {} (profile {}) failed: {}",
-						stored.getId(), profileId, e.toString());
 			}
 		}
+		long elapsedMs = (System.nanoTime() - dispatchStart) / 1_000_000;
+		log.info("Web Push dispatch profile={} subscriptions={} sent={} failed={} ttl={}s elapsedMs={}",
+				profileId, subscriptions.size(), sent, failed, ttlSeconds, elapsedMs);
 		stats.put("subscriptions", subscriptions.size());
 		stats.put("sent", sent);
 		stats.put("failed", failed);
+		stats.put("elapsedMs", elapsedMs);
 		return stats;
+	}
+
+	private boolean sendToSubscription(Long profileId, PushSubscription stored,
+			String payload, int ttlSeconds, String topic) {
+		long start = System.nanoTime();
+		try {
+			Notification notification = Notification.builder()
+					.endpoint(stored.getEndpoint())
+					.userPublicKey(stored.getP256dh())
+					.userAuth(stored.getAuth())
+					.payload(payload)
+					.urgency(Urgency.HIGH)
+					.ttl(ttlSeconds)
+					.topic(topic)
+					.build();
+			HttpResponse response = webPush.send(notification);
+			int status = response.getStatusLine().getStatusCode();
+			EntityUtils.consumeQuietly(response.getEntity());
+			long elapsedMs = (System.nanoTime() - start) / 1_000_000;
+			if (status == 404 || status == 410) {
+				subscriptionRepository.delete(stored);
+				invalidateSubscriptionCache(profileId);
+				log.info("Pruned dead push subscription {} for profile {} (HTTP {}, {}ms).",
+						stored.getId(), profileId, status, elapsedMs);
+				return false;
+			}
+			if (status >= 200 && status < 300) {
+				log.info("Web Push accepted profile={} subscription={} http={} elapsedMs={}",
+						profileId, stored.getId(), status, elapsedMs);
+				return true;
+			}
+			log.warn("Web Push to profile {} returned HTTP {} in {}ms.", profileId, status, elapsedMs);
+			return false;
+		} catch (Exception e) {
+			log.warn("Web Push to subscription {} (profile {}) failed in {}ms: {}",
+					stored.getId(), profileId, (System.nanoTime() - start) / 1_000_000, e.toString());
+			return false;
+		}
 	}
 
 	private static String buildPayload(String title, String body, String url) {

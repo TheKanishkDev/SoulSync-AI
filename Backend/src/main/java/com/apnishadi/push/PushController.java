@@ -79,6 +79,7 @@ public class PushController {
 	@DeleteMapping("/subscriptions")
 	public ResponseEntity<Void> unsubscribe(@RequestParam String endpoint) {
 		subscriptionRepository.deleteByEndpointHash(PushSubscription.endpointHash(endpoint.trim()));
+		pushService.invalidateSubscriptionCache();
 		return ResponseEntity.noContent().build();
 	}
 
@@ -91,6 +92,7 @@ public class PushController {
 		subscription.setP256dh(command.subscription().keys().p256dh().trim());
 		subscription.setAuth(command.subscription().keys().auth().trim());
 		PushSubscription saved = subscriptionRepository.save(subscription);
+		pushService.invalidateSubscriptionCache(saved.getProfileId());
 		log.info("Web Push subscription saved: id={} profileId={}", saved.getId(), saved.getProfileId());
 		return saved;
 	}
