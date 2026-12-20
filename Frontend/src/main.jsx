@@ -55,7 +55,7 @@ import {
   CountUp,
   ScoreRing,
 } from "./soulsync2.jsx";
-import { useScrollLock, useDeferredContent } from "./scrollLock";
+import { useScrollLock, useDeferredContent, useSmoothClose } from "./scrollLock";
 import "./scroll-lock.css"; // last: modal scroll containment wins ties
 
 initTheme(); // once at bootstrap, before first paint
@@ -2439,20 +2439,24 @@ function SwipeListModal({ kind = "liked", origin = "center", profile, matches, a
   const [mounted, setMounted] = useState(false);
   const closeTimerRef = useRef(null);
   const settleTimerRef = useRef(null);
+  const mountTimerRef = useRef(null);
   useEffect(() => {
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (reduced) { setMounted(true); setSettled(true); return undefined; }
-    settleTimerRef.current = window.setTimeout(() => { setMounted(true); setSettled(true); }, 460);
-    return () => window.clearTimeout(settleTimerRef.current);
+    const mountTimer = window.setTimeout(() => setMounted(true), 470);
+    mountTimerRef.current = mountTimer;
+    settleTimerRef.current = window.setTimeout(() => setSettled(true), 575);
+    return () => { window.clearTimeout(mountTimer); window.clearTimeout(settleTimerRef.current); };
   }, []);
   const requestClose = () => {
     if (closing) return;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (reduced) { onClose(); return; }
     window.clearTimeout(settleTimerRef.current);
+    window.clearTimeout(mountTimerRef.current); // no grid mount mid-fold
     setSettled(false);
     setClosing(true);
-    closeTimerRef.current = window.setTimeout(onClose, 390);
+    closeTimerRef.current = window.setTimeout(onClose, 450);
   };
   useEffect(() => () => window.clearTimeout(closeTimerRef.current), []);
   useEffect(() => {
@@ -3328,25 +3332,26 @@ function ConnectionActions({
 function AssistantPopover({ messages, me, profile, onClose, onReport, onSendMessage }) {
   useScrollLock(true); // background locked; only this chat scrolls
   const contentReady = useDeferredContent(340);
+  const [closing, requestClose] = useSmoothClose(onClose);
   const [message, setMessage] = useState(
     "Is this a good match for me? Tell me honestly.",
   );
   useEffect(() => {
-    const onKey = (e) => e.key === "Escape" && onClose();
+    const onKey = (e) => e.key === "Escape" && requestClose();
     document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("keydown", onKey); };
-  }, [onClose]);
+  }, [requestClose]);
 
   return (
-    <div className="grand-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-    <div className="assistant-popover" role="dialog" aria-modal="true" aria-label="SoulSync Intelligence">
+    <div className={`grand-backdrop${closing ? " is-closing" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && requestClose()}>
+    <div className={`assistant-popover${closing ? " is-closing" : ""}`} role="dialog" aria-modal="true" aria-label="SoulSync Intelligence">
       <div className="assistant-chat-header">
         <div className="assistant-avatar">AI</div>
         <div>
           <InsightLabel>SOULSYNC INTELLIGENCE</InsightLabel>
           <h3>{greetingFor(new Date(), me?.fullName)}.</h3>
         </div>
-        <button className="assistant-close" onClick={onClose} aria-label="Close SoulSync Intelligence">
+        <button className="assistant-close" onClick={requestClose} aria-label="Close SoulSync Intelligence">
           Close
         </button>
       </div>
@@ -3460,6 +3465,7 @@ function RequestCenter({
 }) {
   useScrollLock(true); // background locked; only this panel scrolls
   const contentReady = useDeferredContent(340);
+  const [closing, requestClose] = useSmoothClose(onClose);
   const incoming = requests.filter(
     (request) => request.receiverProfile.id === loggedInProfile.id,
   );
@@ -3468,15 +3474,15 @@ function RequestCenter({
   );
 
   useEffect(() => {
-    const onKey = (e) => e.key === "Escape" && onClose();
+    const onKey = (e) => e.key === "Escape" && requestClose();
     document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("keydown", onKey); };
-  }, [onClose]);
+  }, [requestClose]);
 
   return (
-    <div className="grand-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-    <aside className="request-center" role="dialog" aria-modal="true" aria-label="Connection requests and messages">
-      <button className="assistant-close" onClick={onClose} aria-label="Close connection requests">
+    <div className={`grand-backdrop${closing ? " is-closing" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && requestClose()}>
+    <aside className={`request-center${closing ? " is-closing" : ""}`} role="dialog" aria-modal="true" aria-label="Connection requests and messages">
+      <button className="assistant-close" onClick={requestClose} aria-label="Close connection requests">
         Close
       </button>
       <p className="eyebrow">Connection Requests</p>
@@ -3636,27 +3642,28 @@ function PersonChatPopover({
 }) {
   useScrollLock(true); // background locked; only this chat scrolls
   const contentReady = useDeferredContent(340);
+  const [closing, requestClose] = useSmoothClose(onClose);
   const [draft, setDraft] = useState("");
   const otherProfile = otherConversationProfile(
     conversation,
     loggedInProfile.id,
   );
   useEffect(() => {
-    const onKey = (e) => e.key === "Escape" && onClose();
+    const onKey = (e) => e.key === "Escape" && requestClose();
     document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("keydown", onKey); };
-  }, [onClose]);
+  }, [requestClose]);
 
   return (
-    <div className="grand-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-    <aside className="person-chat-popover" role="dialog" aria-modal="true" aria-label="Private chat">
+    <div className={`grand-backdrop${closing ? " is-closing" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && requestClose()}>
+    <aside className={`person-chat-popover${closing ? " is-closing" : ""}`} role="dialog" aria-modal="true" aria-label="Private chat">
       <div className="person-chat-header">
         <img src={otherProfile.photo} alt="" />
         <div>
           <p className="eyebrow">Private chat</p>
           <h3>{otherProfile.fullName}</h3>
         </div>
-        <button className="assistant-close" onClick={onClose} aria-label="Close private chat">
+        <button className="assistant-close" onClick={requestClose} aria-label="Close private chat">
           Close
         </button>
       </div>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { useScrollLock, useDeferredContent } from "./scrollLock";
+import { useScrollLock, useDeferredContent, useSmoothClose } from "./scrollLock";
 import {
   X,
   User,
@@ -87,14 +87,15 @@ export default function EditProfileModal({
 
   useScrollLock(isOpen); // background locked; only My Profile scrolls
   const contentReady = useDeferredContent(340, isOpen); // shell first, form after entrance
+  const [closing, requestClose] = useSmoothClose(onClose, 310, isOpen);
   useEffect(() => {
     if (!isOpen) return undefined;
-    const onKey = (e) => e.key === "Escape" && onClose();
+    const onKey = (e) => e.key === "Escape" && requestClose();
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, requestClose]);
 
   if (!isOpen) return null;
 
@@ -111,13 +112,13 @@ export default function EditProfileModal({
   // panel below the viewport. At body level fixed = viewport, always.
   return createPortal(
     <div
-      className="modal-overlay"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      className={`modal-overlay${closing ? " is-closing" : ""}`}
+      onMouseDown={(e) => e.target === e.currentTarget && requestClose()}
     >
 
-      <div className="edit-profile-modal" role="dialog" aria-modal="true" aria-label="My profile">
+      <div className={`edit-profile-modal${closing ? " is-closing" : ""}`} role="dialog" aria-modal="true" aria-label="My profile">
 
-        <button className="close-btn" onClick={onClose}>
+        <button className="close-btn" onClick={requestClose}>
           <X size={22}/>
         </button>
 

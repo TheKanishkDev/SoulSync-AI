@@ -17,7 +17,7 @@
  *
  * body.modal-scroll-locked also pauses background work: CSS pauses
  * ticker/glows/constellation, IntelligenceNetwork stops its rAF. */
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 let lockCount = 0;
 let saved = null;
@@ -97,4 +97,27 @@ export function useDeferredContent(delay = 360, active = true) {
     };
   }, [delay, active]);
   return ready;
+}
+
+/* Smooth close for modals: play the reverse entrance (.is-closing in
+ * soulsync2.css, 300ms) and only then unmount, instead of vanishing
+ * instantly. Reduced motion / already closing: close right away.
+ * `active=false` resets state for modals that stay mounted while
+ * hidden (My Profile). Internal navigation actions should keep
+ * calling onClose directly so they stay instant. */
+export function useSmoothClose(onClose, delay = 310, active = true) {
+  const [closing, setClosing] = useState(false);
+  const timerRef = useRef(null);
+  useEffect(() => { if (!active) setClosing(false); }, [active]);
+  useEffect(() => () => window.clearTimeout(timerRef.current), []);
+  const requestClose = useCallback(() => {
+    if (closing) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      onClose();
+      return;
+    }
+    setClosing(true);
+    timerRef.current = window.setTimeout(onClose, delay);
+  }, [closing, delay, onClose]);
+  return [closing, requestClose];
 }

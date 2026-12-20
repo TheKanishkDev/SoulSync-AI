@@ -2665,3 +2665,122 @@ html[data-theme="light"]::after{
       linear-gradient(90deg,rgba(185,122,69,.07),transparent 2.2rem),
       linear-gradient(270deg,rgba(101,67,224,.07),transparent 2.2rem)}
 }
+
+/* ===== Buttery popup open/close (sir: opening/closing aur smooth karo) =====
+   Why it still felt abrupt after the lag fixes:
+   - One timing function on multi-stop keyframes eases EACH segment
+     separately, so velocity pulsed at every stop and the 1.008
+     overshoot snapped back at settle.
+   - Content + shadow popped in the frame .is-settled landed.
+   - Backdrop finished fading before the modal finished folding.
+   - AI / Requests / Chat / My Profile had no close animation at all.
+   Fix: easing is baked into the keyframe stops (sampled easeOutQuint /
+   easeInOut) and played linear, so velocity is continuous; no
+   overshoot; content mounts in the gentle tail and fades/rises in;
+   shadow transitions in; backdrop and modal end together; every modal
+   shares the same curve, and closes reverse it (JS .is-closing).
+   Still transform/opacity only — no blur, no paint-heavy props. */
+:root{
+  --ss2-pop-ease:cubic-bezier(.22,1,.36,1);
+  --ss2-pop-ease-in:cubic-bezier(.55,0,.35,1);
+}
+/* --- genie (PASS / LIKE): 560ms unfold, 440ms fold --- */
+.ss2-liked-modal.ss2-genie{
+  transition:box-shadow .38s ease;
+  animation:ss2GenieInSmooth .56s linear both}
+.ss2-liked-modal.ss2-genie.is-closing{
+  animation:ss2GenieOutSmooth .44s linear both}
+@keyframes ss2GenieInSmooth{
+  0%{transform:translate3d(var(--gx),var(--gy),0) scale(.035,.05) skewX(var(--gskew))}
+  12%{transform:translate3d(calc(var(--gx)*.78),calc(var(--gy)*.78),0) scale(.18,.11) skewX(calc(var(--gskew)*.82))}
+  26%{transform:translate3d(calc(var(--gx)*.55),calc(var(--gy)*.55),0) scale(.38,.29) skewX(calc(var(--gskew)*.62))}
+  42%{transform:translate3d(calc(var(--gx)*.34),calc(var(--gy)*.34),0) scale(.60,.52) skewX(calc(var(--gskew)*.44))}
+  58%{transform:translate3d(calc(var(--gx)*.18),calc(var(--gy)*.18),0) scale(.78,.72) skewX(calc(var(--gskew)*.28))}
+  74%{transform:translate3d(calc(var(--gx)*.08),calc(var(--gy)*.08),0) scale(.905,.87) skewX(calc(var(--gskew)*.15))}
+  88%{transform:translate3d(calc(var(--gx)*.03),calc(var(--gy)*.03),0) scale(.97,.955) skewX(calc(var(--gskew)*.06))}
+  100%{transform:translate3d(0,0,0) scale(1,1) skewX(0deg)}}
+@keyframes ss2GenieOutSmooth{
+  0%{transform:translate3d(0,0,0) scale(1,1) skewX(0deg)}
+  14%{transform:translate3d(calc(var(--gx)*.04),calc(var(--gy)*.04),0) scale(.975,.965) skewX(calc(var(--gskew)*.05))}
+  30%{transform:translate3d(calc(var(--gx)*.12),calc(var(--gy)*.12),0) scale(.915,.885) skewX(calc(var(--gskew)*.14))}
+  48%{transform:translate3d(calc(var(--gx)*.26),calc(var(--gy)*.26),0) scale(.80,.74) skewX(calc(var(--gskew)*.30))}
+  66%{transform:translate3d(calc(var(--gx)*.46),calc(var(--gy)*.46),0) scale(.63,.55) skewX(calc(var(--gskew)*.50))}
+  82%{transform:translate3d(calc(var(--gx)*.68),calc(var(--gy)*.68),0) scale(.42,.35) skewX(calc(var(--gskew)*.70))}
+  93%{transform:translate3d(calc(var(--gx)*.87),calc(var(--gy)*.87),0) scale(.20,.16) skewX(calc(var(--gskew)*.88))}
+  100%{transform:translate3d(var(--gx),var(--gy),0) scale(.035,.05) skewX(var(--gskew))}}
+/* backdrop ends exactly with the modal, both ways */
+.grand-backdrop.ss2-liked-backdrop.ss2-genie-backdrop{
+  animation:ss2GenieBackdropIn .42s var(--ss2-pop-ease) both!important}
+.ss2-genie-backdrop.is-closing{
+  animation:ss2GenieBackdropOut .44s var(--ss2-pop-ease-in) both!important}
+/* content fades/rises in during the settle tail instead of popping;
+   on close it fades out first, then stops painting for the fold */
+.ss2-genie .ss2-liked-grid,.ss2-genie>.pol-empty{
+  animation:ss2ContentIn .3s var(--ss2-pop-ease) both}
+.ss2-genie:not(.is-settled) .ss2-liked-grid{visibility:visible}
+.ss2-genie.is-closing .ss2-liked-grid,
+.ss2-genie.is-closing>.pol-empty{
+  content-visibility:visible;
+  animation:ss2ContentOut .18s ease both}
+@keyframes ss2ContentIn{
+  from{opacity:0;transform:translate3d(0,8px,0)}
+  to{opacity:1;transform:translate3d(0,0,0)}}
+@keyframes ss2ContentOut{
+  from{opacity:1}
+  to{opacity:0;visibility:hidden}}
+/* --- every other modal: same curve in, reverse out --- */
+.grand-backdrop,.modal-overlay{
+  animation:ss2BackdropIn .38s var(--ss2-pop-ease) both!important}
+.grand-backdrop.is-closing,.modal-overlay.is-closing{
+  animation:ss2BackdropOut .3s var(--ss2-pop-ease-in) both!important}
+@keyframes ss2BackdropOut{from{opacity:1}to{opacity:0}}
+.grand-backdrop>.assistant-popover,.grand-backdrop>.person-chat-popover,
+.grand-backdrop>.request-center,.edit-profile-modal,.profile-modal,
+.report-panel{
+  animation:ss2ModalInSmooth .42s var(--ss2-pop-ease) backwards!important}
+@keyframes ss2ModalInSmooth{
+  from{opacity:0;transform:translate3d(0,22px,0) scale(.978)}
+  to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+.grand-backdrop>.assistant-popover.is-closing,
+.grand-backdrop>.person-chat-popover.is-closing,
+.grand-backdrop>.request-center.is-closing,
+.edit-profile-modal.is-closing,.profile-modal.is-closing,
+.report-panel.is-closing{
+  animation:ss2ModalOutSmooth .3s var(--ss2-pop-ease-in) both!important;
+  pointer-events:none}
+@keyframes ss2ModalOutSmooth{
+  from{opacity:1;transform:translate3d(0,0,0) scale(1)}
+  to{opacity:0;transform:translate3d(0,14px,0) scale(.985)}}
+/* deferred modal content fades in too — no pop at mount */
+.assistant-popover>.ss2-assistant-home,.assistant-popover>form,
+.request-center>.request-center-section,
+.person-chat-popover>.person-chat-window,
+.person-chat-popover>.ss2-chat-starters,
+.person-chat-popover>.person-chat-form,
+.edit-profile-modal>form{
+  animation:ss2ContentIn .32s var(--ss2-pop-ease) both}
+.request-center>.request-center-section+.request-center-section{
+  animation-delay:.06s}
+/* small panels + prompts: same family, shorter */
+.profile-dropdown,.feat-menu,.feat-panel,.feat-toast{
+  animation:ss2PanelInSmooth .26s var(--ss2-pop-ease) backwards!important}
+.soulsync-push-prompt,.soulsync-push-toast,.soulsync-install-prompt{
+  animation:ss2PanelInSmooth .34s var(--ss2-pop-ease) backwards!important}
+@keyframes ss2PanelInSmooth{
+  from{opacity:0;transform:translate3d(0,7px,0) scale(.985)}
+  to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+@media(prefers-reduced-motion:reduce){
+  .ss2-liked-modal.ss2-genie,.ss2-liked-modal.ss2-genie.is-closing,
+  .ss2-genie .ss2-liked-grid,.ss2-genie>.pol-empty,
+  .grand-backdrop,.modal-overlay,.grand-backdrop.is-closing,
+  .modal-overlay.is-closing,.profile-dropdown,.feat-menu,.feat-panel,
+  .feat-toast,.soulsync-push-prompt,.soulsync-push-toast,
+  .soulsync-install-prompt,
+  .assistant-popover>.ss2-assistant-home,.assistant-popover>form,
+  .request-center>.request-center-section,
+  .person-chat-popover>.person-chat-window,
+  .person-chat-popover>.ss2-chat-starters,
+  .person-chat-popover>.person-chat-form,.edit-profile-modal>form{
+    animation:none!important}
+  .ss2-liked-modal.ss2-genie{transition:none}
+}
