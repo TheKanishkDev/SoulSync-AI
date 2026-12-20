@@ -200,6 +200,15 @@ export async function enablePush(profileId, apiBase) {
   try {
     const applicationServerKey = urlBase64ToUint8Array(config.publicKey);
     let subscription = await registration.pushManager.getSubscription();
+    // One-time forced FRESH subscription (v2 repair): subscriptions saved
+    // while the backend was mangling keys / short-TTL expiring pushes are
+    // replaced once, so the backend stores clean keys for a clean endpoint.
+    let needsFresh = false;
+    try { needsFresh = window.localStorage.getItem("soulsync-push-fresh-v2") !== "1"; } catch {}
+    if (subscription && needsFresh) {
+      await subscription.unsubscribe().catch(() => false);
+      subscription = null;
+    }
     if (subscription && !sameApplicationServerKey(subscription, applicationServerKey)) {
       // Server keys were rotated — the old subscription can never receive
       // pushes signed with the new key, so replace it.
@@ -220,7 +229,10 @@ export async function enablePush(profileId, apiBase) {
       await new Promise((r) => window.setTimeout(r, 1500));
       await postSubscription(profileId, apiBase, subscription);
     }
-    try { window.localStorage.removeItem("soulsync-push-dismissed-v1"); } catch {}
+    try {
+      window.localStorage.removeItem("soulsync-push-dismissed-v1");
+      window.localStorage.setItem("soulsync-push-fresh-v2", "1");
+    } catch {}
     console.info("[SoulSync push] subscription saved for profile", Number(profileId));
     return { ok: true, permission, subscription };
   } catch (error) {
@@ -297,9 +309,7 @@ export async function showLocalNotification(title, body, url = "/") {
     body: body || "",
     icon: "/icon-192.png",
     badge: "/icon-192.png",
-    vibrate: [120, 60, 120],
     tag: `soulsync-${url}`,
-    renotify: true,
     data: { url },
   };
   try {

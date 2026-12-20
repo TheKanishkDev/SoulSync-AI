@@ -2092,6 +2092,19 @@ function MatchCard({ match, onOpenProfile, onReport, request, conversation, onPa
           ))}
         </ul>
         <div className="card-actions">
+          {conversation ? (
+            <button type="button" className="primary-button small mobile-interest-btn" onClick={() => onOpenConversation?.(conversation)}>
+              Chat now
+            </button>
+          ) : request?.status === "PENDING" ? (
+            <button type="button" className="primary-button small mobile-interest-btn" disabled>
+              Interest sent ✓
+            </button>
+          ) : (
+            <button type="button" className="primary-button small mobile-interest-btn" onClick={onSendInterest}>
+              Send interest
+            </button>
+          )}
           <button
             className="secondary-button"
             onClick={() => onOpenProfile(profile.id)}

@@ -2,7 +2,8 @@
    Import { ... } from "./features";  (CSS is imported here, no extra import needed.)
    Anything without a backend source is derived deterministically and labelled
    demo/local in the UI — never presented as a real verified/live fact. */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   BadgeCheck, Ban, Bell, Bookmark, Check, ChevronDown, Clock, Download,
   Eye, EyeOff, FileText, Flag, Heart, Lock, Mail, MoreVertical, Phone,
@@ -247,6 +248,55 @@ export function unblockProfile(id) {
   const next = getBlockedIds().filter((x) => !sameId(x, id));
   lsSet(LS.blocked, next); emit("soulsync-blocked-change"); return next;
 }
+
+/* Portal popover: rendered on document.body, fixed near its trigger, so no
+   card/modal overflow, transform or stacking context can clip or bury it. */
+function PortalMenu({ anchorRef, open, onClose, className, role, ariaLabel, children }) {
+  const menuRef = useRef(null);
+  const [pos, setPos] = useState(null);
+  const place = useCallback(() => {
+    const a = anchorRef.current; if (!a) return;
+    const r = a.getBoundingClientRect();
+    const w = Math.min(336, window.innerWidth - 24);
+    const estH = menuRef.current?.offsetHeight || 420;
+    const below = window.innerHeight - r.bottom - 12;
+    const up = below < Math.min(estH, 320) && r.top > below;
+    setPos({
+      width: w,
+      left: Math.max(12, Math.min(r.right - w, window.innerWidth - w - 12)),
+      top: up ? undefined : r.bottom + 8,
+      bottom: up ? window.innerHeight - r.top + 8 : undefined,
+      maxHeight: Math.max(180, (up ? r.top : below) - 12),
+    });
+  }, [anchorRef]);
+  useLayoutEffect(() => { if (open) place(); }, [open, place, children]);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDoc = (e) => {
+      if (!anchorRef.current?.contains(e.target) && !menuRef.current?.contains(e.target)) onClose();
+    };
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("touchstart", onDoc, { passive: true });
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("touchstart", onDoc);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open, onClose, place, anchorRef]);
+  if (!open) return null;
+  return createPortal(
+    <div ref={menuRef} className={`${className} feat-menu-portal`} role={role} aria-label={ariaLabel}
+      style={pos ? { position: "fixed", left: pos.left, top: pos.top, bottom: pos.bottom, width: pos.width, maxHeight: pos.maxHeight, overflowY: "auto", zIndex: 2147483000 } : { position: "fixed", visibility: "hidden", zIndex: 2147483000 }}>
+      {children}
+    </div>, document.body);
+}
+
 const REPORT_REASONS = ["Fake profile / photos", "Inappropriate messages", "Asking for money", "Already married", "Spam or scam", "Other"];
 
 export function ReportBlockMenu({ profile, onBlock }) {
@@ -258,14 +308,7 @@ export function ReportBlockMenu({ profile, onBlock }) {
   const wrapRef = useRef(null);
 
   useEffect(() => { setBlocked(profile ? isBlocked(profile.id) : false); }, [profile?.id]);
-  useEffect(() => {
-    if (!open) return undefined;
-    const onDoc = (e) => { if (!wrapRef.current?.contains(e.target)) setOpen(false); };
-    const onKey = (e) => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("mousedown", onDoc);
-    document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
-  }, [open]);
+  const closeMenu = useCallback(() => setOpen(false), []);
   if (!profile) return null;
 
   const report = (reason) => {
@@ -293,8 +336,7 @@ export function ReportBlockMenu({ profile, onBlock }) {
         onClick={() => { setOpen((o) => !o); setConfirmBlock(false); }}>
         <MoreVertical size={18} />
       </button>
-      {open && (
-        <div className="feat-menu" role="menu">
+      <PortalMenu anchorRef={wrapRef} open={open} onClose={closeMenu} className="feat-menu" role="menu">
           <p className="feat-menu-title">Report {firstName(profile)}</p>
           {REPORT_REASONS.map((reason) => (
             <button key={reason} type="button" role="menuitem" className="feat-menu-item" onClick={() => report(reason)}>
@@ -321,8 +363,7 @@ export function ReportBlockMenu({ profile, onBlock }) {
             </button>
           )}
           {notice && <p className="feat-menu-note" role="status">{notice}</p>}
-        </div>
-      )}
+      </PortalMenu>
     </div>
   );
 }
@@ -660,15 +701,7 @@ export function NotificationCenter({ requests = [], conversations = [], onOpenRe
     && (meId == null || sameId(r.receiverProfile?.id ?? r.receiverProfileId, meId)));
   const unreadConvs = (conversations || []).filter((c) => getUnreadCount([], [c], meId) > 0);
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const onDoc = (e) => { if (!wrapRef.current?.contains(e.target)) setOpen(false); };
-    const onKey = (e) => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("mousedown", onDoc);
-    document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
-  }, [open]);
-
+  const closePanel = useCallback(() => setOpen(false), []);
   useEffect(() => {
     if (open) getPushState().then(setPushState).catch(() => setPushState(null));
   }, [open ]);
@@ -701,8 +734,7 @@ export function NotificationCenter({ requests = [], conversations = [], onOpenRe
         <Bell size={18} />
         {count > 0 && <span className="feat-badge-count">{count > 99 ? "99+" : count}</span>}
       </button>
-      {open && (
-        <div className="feat-panel" role="dialog" aria-label="Notifications">
+      <PortalMenu anchorRef={wrapRef} open={open} onClose={closePanel} className="feat-panel" role="dialog" ariaLabel="Notifications">
           <p className="feat-menu-title">Notifications{count ? ` · ${count} new` : ""}</p>
           {pending.length === 0 && unreadConvs.length === 0 && (
             <p className="feat-menu-note">All quiet. New interest requests and unread chats will land here.</p>
@@ -750,8 +782,7 @@ export function NotificationCenter({ requests = [], conversations = [], onOpenRe
           <button type="button" className="feat-btn feat-btn-gold" style={{ width: "100%" }} onClick={go}>
             <Heart size={15} />Open requests &amp; chats
           </button>
-        </div>
-      )}
+      </PortalMenu>
     </div>
   );
 }
