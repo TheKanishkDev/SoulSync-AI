@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  BadgeCheck, Ban, Bell, Bookmark, Check, ChevronDown, Clock, Download,
+  BadgeCheck, Ban, Bell, Check, ChevronDown, Clock, Download,
   Eye, EyeOff, FileText, Flag, Heart, Lock, Mail, MoreVertical, Phone,
   Printer, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, User, Users, X,
 } from "lucide-react";
@@ -20,7 +20,8 @@ const LS = {
   privacy: "soulsync-privacy",
   blocked: "soulsync-blocked",
   reported: "soulsync-reported",
-  shortlist: "soulsync-shortlist",
+  shortlist: "soulsync-shortlist", // legacy, migrated into liked
+  liked: "soulsync-liked",
   recentlyViewed: "soulsync-recently-viewed",
 };
 
@@ -369,49 +370,101 @@ export function ReportBlockMenu({ profile, onBlock }) {
   );
 }
 
-/* ---------------- shortlist ---------------- */
+/* ---------------- liked profiles ----------------
+   Right swipe / heart = Liked. Persisted per logged-in user in
+   localStorage: soulsync-liked:<ownerId>. The old global Saved/shortlist
+   list is migrated once into the current user's Liked list. */
 
-export const getShortlist = () => idList(LS.shortlist);
-export const isShortlisted = (id) => getShortlist().some((x) => sameId(x, id));
-export function toggleShortlist(id) {
-  const current = getShortlist();
-  const next = current.some((x) => sameId(x, id))
-    ? current.filter((x) => !sameId(x, id)) : [id, ...current];
-  lsSet(LS.shortlist, next); emit("soulsync-shortlist-change"); return next;
+export function currentOwnerId() {
+  try {
+    const session = JSON.parse(window.localStorage.getItem("soulsync-session-v1") || "null");
+    return session?.profileId ?? session?.profile?.id ?? null;
+  } catch { return null; }
+}
+const likedKey = (ownerId) => `${LS.liked}:${ownerId ?? currentOwnerId() ?? "guest"}`;
+const dedupeIds = (list) => list.filter((id, i) => list.findIndex((x) => sameId(x, id)) === i);
+
+export function getLikedIds(ownerId) {
+  const key = likedKey(ownerId);
+  let raw = null;
+  try { raw = window.localStorage.getItem(key); } catch { /* noop */ }
+  if (raw == null) {
+    const legacy = idList(LS.shortlist);
+    if (legacy.length) {
+      const migrated = dedupeIds(legacy);
+      lsSet(key, migrated);
+      try { window.localStorage.removeItem(LS.shortlist); } catch { /* noop */ }
+      return migrated;
+    }
+    return [];
+  }
+  return dedupeIds(idList(key));
+}
+export const isLiked = (id, ownerId) => getLikedIds(ownerId).some((x) => sameId(x, id));
+function setLikedIds(ids, ownerId) {
+  const next = dedupeIds(ids.filter((x) => x != null && x !== ""));
+  lsSet(likedKey(ownerId), next);
+  emit("soulsync-liked-change"); emit("soulsync-shortlist-change");
+  return next;
+}
+export function addLiked(id, ownerId) {
+  if (id == null || id === "") return getLikedIds(ownerId);
+  const current = getLikedIds(ownerId);
+  return current.some((x) => sameId(x, id)) ? current : setLikedIds([id, ...current], ownerId);
+}
+export function removeLiked(id, ownerId) {
+  return setLikedIds(getLikedIds(ownerId).filter((x) => !sameId(x, id)), ownerId);
+}
+export function toggleLiked(id, ownerId) {
+  return isLiked(id, ownerId) ? removeLiked(id, ownerId) : addLiked(id, ownerId);
 }
 
-/** Returns { shortlistIds, ids, isShortlisted(id), toggleShortlist(id), clearShortlist() } */
-export function useShortlist() {
-  const [shortlistIds, setShortlistIds] = useState(getShortlist);
+/** Returns { likedIds, ids, isLiked(id), toggleLiked(id), addLiked(id), removeLiked(id), clearLiked() } */
+export function useLiked(ownerId) {
+  const owner = ownerId ?? currentOwnerId();
+  const [likedIds, setLikedIdsState] = useState(() => getLikedIds(owner));
   useEffect(() => {
-    const sync = () => setShortlistIds(getShortlist());
-    window.addEventListener("soulsync-shortlist-change", sync);
+    const sync = () => setLikedIdsState(getLikedIds(owner));
+    sync();
+    window.addEventListener("soulsync-liked-change", sync);
     window.addEventListener("storage", sync);
-    return () => { window.removeEventListener("soulsync-shortlist-change", sync); window.removeEventListener("storage", sync); };
-  }, []);
-  const toggle = useCallback((id) => setShortlistIds(toggleShortlist(id)), []);
-  const clear = useCallback(() => { lsSet(LS.shortlist, []); emit("soulsync-shortlist-change"); setShortlistIds([]); }, []);
+    return () => { window.removeEventListener("soulsync-liked-change", sync); window.removeEventListener("storage", sync); };
+  }, [owner]);
   return {
-    shortlistIds, ids: shortlistIds,
-    isShortlisted: useCallback((id) => shortlistIds.some((x) => sameId(x, id)), [shortlistIds]),
-    toggleShortlist: toggle, clearShortlist: clear,
+    likedIds, ids: likedIds,
+    isLiked: useCallback((id) => likedIds.some((x) => sameId(x, id)), [likedIds]),
+    toggleLiked: useCallback((id) => setLikedIdsState(toggleLiked(id, owner)), [owner]),
+    addLiked: useCallback((id) => setLikedIdsState(addLiked(id, owner)), [owner]),
+    removeLiked: useCallback((id) => setLikedIdsState(removeLiked(id, owner)), [owner]),
+    clearLiked: useCallback(() => setLikedIdsState(setLikedIds([], owner)), [owner]),
   };
 }
 
-export function ShortlistButton({ profileId, profile, label = true, onToggle }) {
+export function LikeButton({ profileId, profile, ownerId, label = true, onToggle }) {
   const id = profileId ?? profile?.id;
-  const { isShortlisted: check, toggleShortlist: toggle } = useShortlist();
+  const { isLiked: check, toggleLiked: toggle } = useLiked(ownerId);
   if (id == null) return null;
   const active = check(id);
   return (
-    <button type="button" className="feat-btn" aria-pressed={active}
-      aria-label={active ? "Remove from saved profiles" : "Save this profile"}
+    <button type="button" className={active ? "feat-btn feat-like-btn is-liked" : "feat-btn feat-like-btn"} aria-pressed={active}
+      aria-label={active ? "Remove from liked profiles" : "Like this profile"}
+      title={active ? "Remove from Liked" : "Like"}
       onClick={(e) => { e.stopPropagation(); toggle(id); onToggle?.(id, !active); }}>
-      <Bookmark size={16} fill={active ? "currentColor" : "none"} />
-      {label ? (active ? "Saved" : "Save") : null}
+      <Heart size={16} fill={active ? "currentColor" : "none"} />
+      {label ? (active ? "Liked" : "Like") : null}
     </button>
   );
 }
+
+/* Back-compat aliases (old Saved/shortlist names) */
+export const getShortlist = getLikedIds;
+export const isShortlisted = isLiked;
+export const toggleShortlist = toggleLiked;
+export function useShortlist(ownerId) {
+  const liked = useLiked(ownerId);
+  return { ...liked, shortlistIds: liked.likedIds, isShortlisted: liked.isLiked, toggleShortlist: liked.toggleLiked, clearShortlist: liked.clearLiked };
+}
+export const ShortlistButton = LikeButton;
 
 /* ---------------- recently viewed / who viewed me ---------------- */
 

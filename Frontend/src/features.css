@@ -181,3 +181,7 @@
   .feat-filter-summary .feat-row{width:100%}
   .feat-filter-summary .feat-btn{flex:1;justify-content:center}
 }
+
+/* Liked (heart) toggle */
+.feat-like-btn[aria-pressed="true"]{background:linear-gradient(135deg,#fb7185,#e11d48);color:#fff;border-color:transparent}
+.feat-like-btn[aria-pressed="true"]:hover{border-color:rgba(251,113,133,.9);box-shadow:0 10px 28px rgba(225,29,72,.45)}

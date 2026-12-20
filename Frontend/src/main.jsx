@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
+import { StrictMode, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   User,
   Settings,
@@ -12,7 +12,6 @@ import {
   ShieldCheck,
   Sparkles,
   ImagePlus,
-  Bookmark,
   MessageCircle,
   Home,
   Compass,
@@ -22,12 +21,17 @@ import {
   RotateCcw,
   LayoutGrid,
   Layers,
+  Eye,
+  EyeOff,
+  Flame,
+  Orbit,
+  Target,
 } from "lucide-react";
 import { createRoot } from "react-dom/client";
 import "./app.css";
 import "./cinematic.css";
 import EditProfileModal from "./EditProfileModal";
-import { VerificationBadges, ManagedByTag, PrivacyControls, ReportBlockMenu, getBlockedIds, ShortlistButton, recordRecentlyViewed, RecentlyViewed, WhoViewedMe, AdvancedFilters, NotificationCenter, useShortlist, CompatibilityReportDownload, BiodataGenerator, KundliMatch } from "./features";
+import { VerificationBadges, ManagedByTag, PrivacyControls, ReportBlockMenu, getBlockedIds, LikeButton, recordRecentlyViewed, RecentlyViewed, WhoViewedMe, AdvancedFilters, NotificationCenter, useLiked, addLiked, removeLiked, isLiked, CompatibilityReportDownload, BiodataGenerator, KundliMatch } from "./features";
 import { ErrorBoundary, SkeletonCards, EmptyState, trackEvent } from "./polish.jsx";
 import InstallPrompt from "./InstallPrompt";
 import { registerServiceWorker } from "./pwa";
@@ -511,7 +515,7 @@ function App() {
   const [selectedConversationId, setSelectedConversationId] = useState(restoredProfileId ? initialRoute.conversationId : null);
   const [personMessages, setPersonMessages] = useState([]);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(Boolean(restoredProfileId && initialRoute.modal === "my-profile"));
-  const [mobileTab, setMobileTab] = useState("matches"); // phone app-shell tab: matches | shortlist
+  const [mobileTab, setMobileTab] = useState("matches"); // phone app-shell tab: matches | discover | liked
   const [selectedImage, setSelectedImage] = useState(null);
   const [toast, setToast] = useState(null);
   const [alignedName, setAlignedName] = useState(null); // SoulsAligned overlay
@@ -1034,6 +1038,7 @@ if (selectedImage) {
   }
 
   async function sendInterest(receiverProfileId) {
+    addLiked(receiverProfileId, loggedInProfileId); // connect = like, deduped per user
     try {
       const response = await fetch(`${API_BASE_URL}/interest-requests`, {
         method: "POST",
@@ -1251,6 +1256,13 @@ if (selectedImage) {
           setMobileTab("matches");
           window.scrollTo({ top: 0, behavior: "smooth" });
         }}
+        onLiked={() => {
+          setSelectedProfileId(null);
+          setReport(null);
+          setIsAssistantOpen(false);
+          setMobileTab("liked");
+          window.setTimeout(() => document.getElementById("matches")?.scrollIntoView({ behavior: "smooth" }), 60);
+        }}
         onDiscover={() => {
           setSelectedProfileId(null);
           setReport(null);
@@ -1352,6 +1364,8 @@ if (selectedImage) {
             createReport(matchId);
           }}
           view={mobileTab}
+          onGoLiked={() => { setSelectedProfileId(null); setMobileTab("liked"); window.setTimeout(() => document.getElementById("matches")?.scrollIntoView({ behavior: "smooth" }), 60); }}
+          onEditProfile={() => setIsProfileModalOpen(true)}
           onSendInterest={sendInterest}
           onOpenConversation={openConversation}
         />
@@ -1426,7 +1440,7 @@ if (selectedImage) {
         pendingCount={pendingIncomingRequests.length}
         onMatches={() => { setMobileTab("matches"); setSelectedProfileId(null); setIsRequestCenterOpen(false); setIsProfileModalOpen(false); window.scrollTo({ top: 0, behavior: "smooth" }); }}
         onDiscover={() => { setMobileTab("discover"); setSelectedProfileId(null); setIsRequestCenterOpen(false); setIsProfileModalOpen(false); window.setTimeout(() => document.getElementById("matches")?.scrollIntoView({ behavior: "smooth" }), 60); }}
-        onShortlist={() => { setMobileTab("shortlist"); setSelectedProfileId(null); setIsRequestCenterOpen(false); setIsProfileModalOpen(false); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+        onLiked={() => { setMobileTab("liked"); setSelectedProfileId(null); setIsRequestCenterOpen(false); setIsProfileModalOpen(false); window.scrollTo({ top: 0, behavior: "smooth" }); }}
         onChats={() => setIsRequestCenterOpen(true)}
         onProfile={() => setIsProfileModalOpen(true)}
       />
@@ -1439,12 +1453,12 @@ if (selectedImage) {
   );
 }
 
-function MobileTabBar({ profile, activeTab, pendingCount, onMatches, onDiscover, onShortlist, onChats, onProfile }) {
-  const { shortlistIds } = useShortlist();
+function MobileTabBar({ profile, activeTab, pendingCount, onMatches, onDiscover, onLiked, onChats, onProfile }) {
+  const { likedIds } = useLiked(profile?.id);
   const tabs = [
     { id: "matches", label: "Home", icon: <Home size={22} />, onClick: onMatches, badge: 0 },
     { id: "discover", label: "Discover", icon: <Compass size={22} />, onClick: onDiscover, badge: 0 },
-    { id: "shortlist", label: "Saved", icon: <Bookmark size={22} />, onClick: onShortlist, badge: shortlistIds.length },
+    { id: "liked", label: "Liked", icon: <Heart size={22} />, onClick: onLiked, badge: likedIds.length },
     { id: "chats", label: "Chats", icon: <MessageCircle size={22} />, onClick: onChats, badge: pendingCount },
     { id: "profile", label: "Profile", icon: <img src={profile.photo} alt="" />, onClick: onProfile, badge: 0 },
   ];
@@ -1760,6 +1774,7 @@ function LoginScreen({ onLogin, onSignup, status, error, isLoading }) {
           <TextInput
             label="Password"
             type="password"
+            autoComplete="new-password"
             value={signupData.password}
             onChange={(value) =>
               setSignupData({ ...signupData, password: value })
@@ -1884,6 +1899,7 @@ function LoginScreen({ onLogin, onSignup, status, error, isLoading }) {
               <TextInput
                 label="Password"
                 type="password"
+                autoComplete="current-password"
                 value={credentials.password}
                 onChange={(value) =>
                   setCredentials({ ...credentials, password: value })
@@ -1923,17 +1939,46 @@ function TextInput({
   value,
   onChange,
   placeholder = "",
+  autoComplete,
 }) {
+  const inputId = useId();
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const isPassword = type === "password";
+  const inputType = isPassword && passwordVisible ? "text" : type;
+
   return (
-    <div className="floating-input">
+    <div
+      className={
+        isPassword ? "floating-input has-password-toggle" : "floating-input"
+      }
+    >
       <input
-        type={type}
+        id={inputId}
+        type={inputType}
         value={value}
         placeholder=" "
+        autoComplete={autoComplete}
         onChange={(event) => onChange(event.target.value)}
         required
       />
-      <label>{label}</label>
+      <label htmlFor={inputId}>{label}</label>
+      {isPassword && (
+        <button
+          type="button"
+          className="password-visibility-toggle"
+          aria-label={passwordVisible ? "Hide password" : "Show password"}
+          aria-pressed={passwordVisible}
+          aria-controls={inputId}
+          title={passwordVisible ? "Hide password" : "Show password"}
+          onClick={() => setPasswordVisible((visible) => !visible)}
+        >
+          {passwordVisible ? (
+            <EyeOff size={20} aria-hidden="true" />
+          ) : (
+            <Eye size={20} aria-hidden="true" />
+          )}
+        </button>
+      )}
     </div>
   );
 }
@@ -1986,6 +2031,7 @@ function TopNav({
   onOpenRequestCenter,
   onGoMatches,
   onDiscover,
+  onLiked,
   onConnections,
   onMessages,
   onOpenAdvisor,
@@ -2023,6 +2069,7 @@ function TopNav({
       <div className="nav-links">
         <button type="button" onClick={onGoMatches}>Home</button>
         <button type="button" onClick={onDiscover}>Discover</button>
+        <button type="button" onClick={onLiked}>Liked</button>
         <button type="button" onClick={onConnections} aria-label={pendingRequestCount > 0 ? `Connections, ${pendingRequestCount} waiting` : "Connections"}>
           Connections
           {pendingRequestCount > 0 && (
@@ -2156,27 +2203,201 @@ function TopNav({
 }
 
 
-function Dashboard({ profile, matches, allProfiles = [], requests = [], conversations = [], onOpenRequests, status, onOpenProfile, onReport, onLogout, view = "matches", onSendInterest, onOpenConversation }) {
+/* ---- Your SoulSync Journey: alignment constellation + next best action.
+   Replaces the old Spotlight card (profiles already live in Discover below).
+   Everything here is derived from real data: match scores, shared signals,
+   requests/conversations, profile fields, liked count, and a local visit
+   streak recorded per profile. ---- */
+function profileCompleteness(profile) {
+  const fields = [
+    ["fullName", "your name"], ["age", "your age"], ["city", "your city"],
+    ["state", "your state"], ["religion", "your religion"], ["community", "your community"],
+    ["education", "your education"], ["profession", "your profession"],
+    ["annualIncome", "your income"], ["about", "your About story"],
+    ["lifeGoals", "your life goals"], ["partnerExpectations", "your partner expectations"],
+    ["interests", "your interests"], ["values", "your values"], ["photo", "a photo"],
+  ];
+  const filled = ([key]) => {
+    const v = profile?.[key];
+    return Array.isArray(v) ? v.length > 0 : v != null && String(v).trim() !== "";
+  };
+  const done = fields.filter(filled);
+  const missing = fields.filter((f) => !filled(f)).map(([, label]) => label);
+  return { pct: Math.round((done.length / fields.length) * 100), missing };
+}
+
+function useVisitStreak(profileId) {
+  const [days, setDays] = useState([]);
+  useEffect(() => {
+    if (profileId == null) return;
+    const key = `soulsync-visits:${profileId}`;
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const stamp = today.toISOString().slice(0, 10);
+    let stored = [];
+    try { stored = JSON.parse(window.localStorage.getItem(key) || "[]"); } catch { stored = []; }
+    if (!Array.isArray(stored)) stored = [];
+    if (!stored.includes(stamp)) {
+      stored = [...stored, stamp].slice(-60);
+      try { window.localStorage.setItem(key, JSON.stringify(stored)); } catch { /* private mode */ }
+    }
+    setDays(stored);
+  }, [profileId]);
+  const set = new Set(days);
+  let streak = 0;
+  const cursor = new Date(); cursor.setHours(0, 0, 0, 0);
+  while (set.has(cursor.toISOString().slice(0, 10))) { streak += 1; cursor.setDate(cursor.getDate() - 1); }
+  const monday = new Date(); monday.setHours(0, 0, 0, 0);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(monday); d.setDate(monday.getDate() + i);
+    return { label: "MTWTFSS"[i], visited: set.has(d.toISOString().slice(0, 10)), isToday: d.toDateString() === new Date().toDateString() };
+  });
+  return { streak: Math.max(streak, days.length ? 1 : 0), week };
+}
+
+function JourneyPanel({ profile, matches, likedCount, pendingIncoming, conversationCount, onOpenProfile, onOpenRequests, onGoLiked, onEditProfile }) {
+  const { streak, week } = useVisitStreak(profile.id);
+  const completeness = profileCompleteness(profile);
+  const top = matches.slice(0, 6);
+  const strongCount = matches.filter((m) => (m.overallScore ?? 0) >= 80).length;
+  const avgTop = top.length ? Math.round(top.slice(0, 5).reduce((a, m) => a + (m.overallScore || 0), 0) / Math.min(5, top.length)) : 0;
+  // Most frequent shared signal across top matches = this week's pattern.
+  const signalCounts = {};
+  top.forEach((m) => sharedSignals(profile, m.profile).chips.forEach((c) => { signalCounts[c.label] = (signalCounts[c.label] || 0) + 1; }));
+  const topSignal = Object.entries(signalCounts).sort((a, b) => b[1] - a[1])[0];
+  const weeklyInsight = !top.length
+    ? "Your constellation is still forming — as SoulSync understands you better, your strongest alignments will gather here."
+    : topSignal
+      ? `This week your strongest alignments keep meeting you on ${topSignal[0]} — ${strongCount} ${strongCount === 1 ? "person is" : "people are"} at 80%+ with you.`
+      : `${strongCount} ${strongCount === 1 ? "person is" : "people are"} at 80%+ alignment with you this week, averaging ${avgTop}% across your top matches.`;
+
+  const scrollToDeck = () => document.getElementById("matches")?.scrollIntoView({ behavior: "smooth" });
+  const nextAction = pendingIncoming > 0
+    ? { title: `${pendingIncoming} ${pendingIncoming === 1 ? "person is" : "people are"} waiting on you`, body: "Respond to your pending interest requests — a timely answer keeps a real connection alive.", cta: "Review requests", run: onOpenRequests }
+    : completeness.pct < 100
+      ? { title: `Your profile is ${completeness.pct}% complete`, body: `Add ${completeness.missing[0]} — fuller profiles get sharper, more honest matches.`, cta: "Complete profile", run: onEditProfile }
+      : conversationCount > 0
+        ? { title: "Keep a conversation warm", body: `You have ${conversationCount} open ${conversationCount === 1 ? "chat" : "chats"}. One thoughtful message today beats ten swipes.`, cta: "Open chats", run: onOpenRequests }
+        : { title: "Your next alignment is in the deck", body: "Swipe through today's strongest matches — right to like & connect, left to pass.", cta: "Open Discover deck", run: scrollToDeck };
+
+  // Constellation geometry: higher score = closer orbit to you at the centre.
+  const nodes = top.map((m, i) => {
+    const angle = (i / Math.max(top.length, 1)) * Math.PI * 2 - Math.PI / 2 + (i % 2 ? 0.35 : -0.12);
+    const radius = 118 - Math.min(38, Math.max(0, ((m.overallScore || 60) - 60)) * 0.95);
+    return { m, x: 160 + Math.cos(angle) * radius, y: 118 + Math.sin(angle) * radius * 0.72, r: 15 + Math.max(0, ((m.overallScore || 60) - 70)) * 0.22 };
+  });
+  const initials = (name) => (name || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+
+  return (
+    <article className="ss2-journey ss2-rise" style={{ "--d": "220ms" }} aria-label="Your SoulSync journey">
+      <header className="ss2-journey-head">
+        <span className="ss2-journey-tag"><Orbit size={13} /> Your SoulSync journey</span>
+        <span className="ss2-journey-streak" title="Days you have shown up for your journey">
+          <Flame size={14} /> {streak}-day streak
+        </span>
+      </header>
+
+      <div className="ss2-constellation" role="group" aria-label="Your alignment constellation: you at the centre, your strongest matches orbiting closer the higher the alignment">
+        <svg viewBox="0 0 320 236" aria-hidden="true">
+          <ellipse cx="160" cy="118" rx="118" ry="85" className="ss2-orbit-ring" />
+          <ellipse cx="160" cy="118" rx="84" ry="60" className="ss2-orbit-ring faint" />
+          {nodes.map(({ m, x, y }) => (
+            <line key={`l-${m.profile.id}`} x1="160" y1="118" x2={x} y2={y} className="ss2-orbit-line"
+              style={{ opacity: 0.18 + Math.max(0, ((m.overallScore || 60) - 60)) / 90 }} />
+          ))}
+        </svg>
+        <span className="ss2-constellation-you" title="You">
+          {profile.photo ? <img src={profile.photo} alt="" /> : initials(profile.fullName)}
+        </span>
+        {nodes.map(({ m, x, y, r }, i) => (
+          <button key={m.profile.id} type="button" className="ss2-constellation-node"
+            style={{ left: `${(x / 320) * 100}%`, top: `${(y / 236) * 100}%`, width: r * 2, height: r * 2, "--pulse-d": `${i * 0.45}s` }}
+            onClick={() => onOpenProfile?.(m.profile.id)}
+            aria-label={`${m.profile.fullName}, ${m.overallScore}% aligned — open profile`}
+            title={`${firstName(m.profile.fullName)} · ${m.overallScore}% aligned`}>
+            {m.profile.photo ? <img src={m.profile.photo} alt="" loading="lazy" /> : <span>{initials(m.profile.fullName)}</span>}
+            <em>{m.overallScore}%</em>
+          </button>
+        ))}
+        {nodes.length === 0 && <p className="ss2-constellation-empty">Your constellation is forming…</p>}
+      </div>
+      <p className="ss2-journey-insight"><InsightLabel /> {weeklyInsight}</p>
+
+      <div className="ss2-journey-row">
+        <div className="ss2-journey-complete">
+          <ScoreRing score={completeness.pct} size={62} />
+          <div>
+            <strong>Profile {completeness.pct}% complete</strong>
+            <span>{completeness.pct >= 100 ? "SoulSync sees the full you." : `Next: add ${completeness.missing[0]}.`}</span>
+          </div>
+        </div>
+        <div className="ss2-journey-week" aria-label="Your activity this week">
+          {week.map((d, i) => (
+            <span key={i} className={`${d.visited ? "on" : ""} ${d.isToday ? "today" : ""}`} title={d.visited ? "You showed up" : "Not yet"}>{d.label}</span>
+          ))}
+        </div>
+      </div>
+
+      <div className="ss2-journey-next">
+        <span className="ss2-journey-next-icon"><Target size={17} /></span>
+        <div>
+          <strong>{nextAction.title}</strong>
+          <p>{nextAction.body}</p>
+        </div>
+        <button type="button" className="primary-button" onClick={nextAction.run}>{nextAction.cta}</button>
+      </div>
+
+      <nav className="ss2-journey-actions" aria-label="Quick actions">
+        <button type="button" onClick={scrollToDeck}><Compass size={15} /> Discover deck</button>
+        <button type="button" onClick={() => (onGoLiked ? onGoLiked() : scrollToDeck())}>
+          <Heart size={15} /> Liked{likedCount > 0 && <em>{likedCount}</em>}
+        </button>
+        <button type="button" onClick={onOpenRequests}>
+          <MessageCircle size={15} /> Requests{pendingIncoming > 0 && <em>{pendingIncoming}</em>}
+        </button>
+      </nav>
+    </article>
+  );
+}
+
+
+function Dashboard({ profile, matches, allProfiles = [], requests = [], conversations = [], onOpenRequests, status, onOpenProfile, onReport, onLogout, view = "matches", onSendInterest, onOpenConversation, onGoLiked, onEditProfile }) {
   const [filteredIds, setFilteredIds] = useState(null);
   const [passedIds, setPassedIds] = useState([]);
-  const [likedIds, setLikedIds] = useState([]);
+  const [swipedRightIds, setSwipedRightIds] = useState([]); // deck-session only; Liked list itself persists
   const [deckHistory, setDeckHistory] = useState([]);
   const [discoverMode, setDiscoverMode] = useState("deck");
-  const { shortlistIds } = useShortlist();
+  const { likedIds } = useLiked(profile.id);
   const blockedIds = getBlockedIds();
   const sourceProfiles = matches.map((m) => m.profile);
-  const baseMatches = matches.filter((m) => !blockedIds.some((id) => Number(id) === Number(m.profile.id))
-    && (view !== "shortlist" || shortlistIds.some((id) => Number(id) === Number(m.profile.id)))
+  const isLikedView = view === "liked";
+  // Liked view shows ALL right-swiped profiles (in like order), even if a
+  // profile is not in the current matches/filter set.
+  const likedMatches = likedIds.map((id) =>
+    matches.find((m) => Number(m.profile.id) === Number(id))
+    || (() => { const p = allProfiles.find((x) => Number(x.id) === Number(id)); return p ? { profile: p, overallScore: 0, topReasons: [] } : null; })(),
+  ).filter(Boolean).filter((m) => !blockedIds.some((id) => Number(id) === Number(m.profile.id)));
+  const baseMatches = isLikedView ? likedMatches : matches.filter((m) => !blockedIds.some((id) => Number(id) === Number(m.profile.id))
     && (!filteredIds || filteredIds.some((id) => Number(id) === Number(m.profile.id))));
-  const displayMatches = baseMatches.filter((m) => !passedIds.some((id) => Number(id) === Number(m.profile.id)));
-  const deckMatches = displayMatches.filter((m) => !likedIds.some((id) => Number(id) === Number(m.profile.id)));
-  const passProfile = (id) => { setPassedIds((ids) => [...ids, id]); setDeckHistory((h) => [...h, { id, action: "pass" }]); };
-  const likeProfile = (id) => { onSendInterest?.(id); setLikedIds((ids) => [...ids, id]); setDeckHistory((h) => [...h, { id, action: "like" }]); };
+  const displayMatches = isLikedView ? baseMatches
+    : baseMatches.filter((m) => !passedIds.some((id) => Number(id) === Number(m.profile.id)));
+  const deckMatches = displayMatches.filter((m) => !swipedRightIds.some((id) => Number(id) === Number(m.profile.id)));
+  const passProfile = (id) => { // left swipe = pass, not liked
+    const wasLiked = isLiked(id, profile.id);
+    if (wasLiked) removeLiked(id, profile.id);
+    setPassedIds((ids) => [...ids, id]); setDeckHistory((h) => [...h, { id, action: "pass", wasLiked }]);
+  };
+  const likeProfile = (id, { sendInterest = true } = {}) => { // right swipe = like + connect
+    addLiked(id, profile.id);
+    if (sendInterest) onSendInterest?.(id);
+    setSwipedRightIds((ids) => (ids.some((x) => Number(x) === Number(id)) ? ids : [...ids, id]));
+    setDeckHistory((h) => [...h, { id, action: "like" }]);
+  };
   const undoDeck = () => { const last = deckHistory[deckHistory.length - 1]; if (!last) return;
     setDeckHistory((h) => h.slice(0, -1));
-    if (last.action === "pass") setPassedIds((ids) => ids.filter((id) => Number(id) !== Number(last.id)));
-    else setLikedIds((ids) => ids.filter((id) => Number(id) !== Number(last.id))); };
-  const restartDeck = () => { setPassedIds([]); setLikedIds([]); setDeckHistory([]); };
+    if (last.action === "pass") { setPassedIds((ids) => ids.filter((id) => Number(id) !== Number(last.id))); if (last.wasLiked) addLiked(last.id, profile.id); }
+    else { setSwipedRightIds((ids) => ids.filter((id) => Number(id) !== Number(last.id))); removeLiked(last.id, profile.id); } };
+  const restartDeck = () => { setPassedIds([]); setSwipedRightIds([]); setDeckHistory([]); }; // Liked list is kept
   const bestScore = matches[0]?.overallScore ?? 0;
   const bestMatch = displayMatches[0] || matches[0] || null;
   const worthExploring =
@@ -2186,20 +2407,6 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
   const thoughtText = bestMatch
     ? `${firstName(bestMatch.profile.fullName)} is at ${bestMatch.overallScore}% alignment with you today. ${matchInsight(profile, bestMatch.profile, bestMatch)}`
     : "Your person is not a profile to scroll past. When SoulSync finds someone who truly fits your world, they will appear here first.";
-  const spotlightPool = displayMatches.slice(0, 4);
-  const [spotIndex, setSpotIndex] = useState(0);
-  const [spotPaused, setSpotPaused] = useState(false);
-  useEffect(() => {
-    if (spotPaused || spotlightPool.length < 2) return undefined;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return undefined;
-    const id = setInterval(() => setSpotIndex((i) => (i + 1) % spotlightPool.length), 6000);
-    return () => clearInterval(id);
-  }, [spotPaused, spotlightPool.length]);
-  const spotlight = spotlightPool[spotIndex % Math.max(1, spotlightPool.length)] || bestMatch;
-  const spotProfile = spotlight?.profile;
-  const spotShared = spotProfile ? sharedSignals(profile, spotProfile) : { chips: [] };
-  const spotRequest = spotProfile ? requestBetween(requests, profile.id, spotProfile.id) : null;
-  const spotConversation = spotProfile ? conversationBetween(conversations, profile.id, spotProfile.id) : null;
   const tickerItems = [...new Set(displayMatches.flatMap((m) => [
     ...sharedSignals(profile, m.profile).chips.map((c) => c.label),
     ...(m.topReasons || []),
@@ -2226,56 +2433,11 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
             <div className="ss2-rise" style={{ "--d": "360ms" }}><ThoughtCard text={thoughtText} /></div>
           </div>
 
-          {spotProfile ? (
-            <article className="ss2-spotlight ss2-rise" style={{ "--d": "220ms" }}
-              onMouseEnter={() => setSpotPaused(true)} onMouseLeave={() => setSpotPaused(false)}
-              aria-label={`Featured match ${spotProfile.fullName}`}>
-              <button type="button" className="ss2-spotlight-photo" onClick={() => onOpenProfile(spotProfile.id)}
-                aria-label={`Explore ${spotProfile.fullName}'s profile`}>
-                <img key={spotProfile.id} src={spotProfile.photo} alt={`${spotProfile.fullName} profile`} />
-                <span className="ss2-spotlight-shade" aria-hidden="true" />
-                <span className="ss2-spotlight-tag"><Sparkles size={13} /> SoulSync spotlight</span>
-                <span className="ss2-spotlight-name">{spotProfile.fullName}, {spotProfile.age}
-                  <small>{spotProfile.profession} · {spotProfile.city}</small></span>
-              </button>
-              <div className="ss2-spotlight-body" key={`body-${spotProfile.id}`}>
-                <ScoreRing score={spotlight.overallScore} />
-                <div className="ss2-spotlight-insight">
-                  <InsightLabel />
-                  <p>{matchInsight(profile, spotProfile, spotlight)}</p>
-                  {spotShared.chips.length > 0 && (
-                    <div className="ss2-card-chips">{spotShared.chips.slice(0, 3).map((chip) => (
-                      <span key={chip.label} className={chip.kind === "values" ? "ss2-card-chip ss2-card-chip--values" : "ss2-card-chip"}>{chip.label}</span>
-                    ))}</div>
-                  )}
-                </div>
-              </div>
-              <div className="ss2-spotlight-actions">
-                {spotConversation ? (
-                  <button type="button" className="primary-button" onClick={() => onOpenConversation?.(spotConversation)}>Chat now</button>
-                ) : spotRequest?.status === "PENDING" ? (
-                  <button type="button" className="primary-button" disabled>Interest sent ✓</button>
-                ) : (
-                  <button type="button" className="primary-button" onClick={() => onSendInterest?.(spotProfile.id)} aria-label={`Connect with ${spotProfile.fullName}`}><Heart size={16} /> Connect</button>
-                )}
-                <button type="button" className="secondary-button" onClick={() => onOpenProfile(spotProfile.id)}>Explore</button>
-                {spotlightPool.length > 1 && (
-                  <span className="ss2-spot-dots" role="tablist" aria-label="Featured matches">
-                    {spotlightPool.map((m, i) => (
-                      <button key={m.profile.id} type="button" role="tab" aria-selected={i === spotIndex % spotlightPool.length}
-                        aria-label={`Show ${m.profile.fullName}`} className={i === spotIndex % spotlightPool.length ? "on" : ""}
-                        onClick={() => setSpotIndex(i)} />
-                    ))}
-                  </span>
-                )}
-              </div>
-            </article>
-          ) : (
-            <article className="ss2-spotlight ss2-spotlight-empty ss2-rise" style={{ "--d": "220ms" }}>
-              <Sparkles size={28} /><h2>Your spotlight is warming up.</h2>
-              <p>SoulSync is understanding who fits your world — your strongest match will shine here.</p>
-            </article>
-          )}
+          <JourneyPanel profile={profile} matches={matches} likedCount={likedIds.length}
+            pendingIncoming={requests.filter((r) => r.status === "PENDING" && Number(r.receiverProfile?.id) === Number(profile.id)).length}
+            conversationCount={conversations.length}
+            onOpenProfile={onOpenProfile} onOpenRequests={onOpenRequests}
+            onGoLiked={onGoLiked} onEditProfile={onEditProfile} />
         </div>
         <div className="ss2-ticker" aria-hidden="true">
           <div className="ss2-ticker-track">
@@ -2290,13 +2452,13 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
       <section className="match-section" id="matches">
         <div className="section-heading ss2-discover-heading">
           <div>
-            <p className="eyebrow">{view === "shortlist" ? "Saved profiles" : "Discover"}</p>
+            <p className="eyebrow">{isLikedView ? "Liked profiles" : "Discover"}</p>
             <h3>
-              {view === "shortlist" ? "Profiles you saved for a closer look." : "People who might actually get you."}
+              {isLikedView ? "Everyone you liked, in one place." : "People who might actually get you."}
             </h3>
-            {view !== "shortlist" && discoverMode === "deck" && <p className="ss2-deck-hint">Hover the card, hold and drag — right to connect, left to pass. Or use ← → keys.</p>}
+            {!isLikedView && discoverMode === "deck" && <p className="ss2-deck-hint">Hover the card, hold and drag — right to like & connect, left to pass. Or use ← → keys.</p>}
           </div>
-          {view !== "shortlist" && (
+          {!isLikedView && (
             <div className="ss2-mode-toggle" role="tablist" aria-label="Discover view">
               <button type="button" role="tab" aria-selected={discoverMode === "deck"} className={discoverMode === "deck" ? "on" : ""} onClick={() => setDiscoverMode("deck")}><Layers size={15} /> Deck</button>
               <button type="button" role="tab" aria-selected={discoverMode === "grid"} className={discoverMode === "grid" ? "on" : ""} onClick={() => setDiscoverMode("grid")}><LayoutGrid size={15} /> Grid</button>
@@ -2308,8 +2470,8 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
             <p className="ss2-loading-note" role="status">SoulSync is understanding who fits your world…</p>
             <SkeletonCards count={6} />
           </>
-        ) : displayMatches.length === 0 ? <EmptyState title={view === "shortlist" ? "No one saved yet" : "No one new to discover yet"} message={view === "shortlist" ? "Tap Save on any profile and they will wait for you here." : "SoulSync is still looking. Try widening your filters — your person may be one adjustment away."} /> : null}
-        {view !== "shortlist" && discoverMode === "deck" ? (
+        ) : displayMatches.length === 0 ? <EmptyState title={isLikedView ? "No one liked yet" : "No one new to discover yet"} message={isLikedView ? "Swipe right on someone you like, or tap the heart, and they will wait for you here." : "SoulSync is still looking. Try widening your filters — your person may be one adjustment away."} /> : null}
+        {!isLikedView && discoverMode === "deck" ? (
           <SwipeDeck matches={deckMatches} total={baseMatches.length} me={profile} requests={requests} conversations={conversations}
             onOpenProfile={onOpenProfile} onReport={onReport} onPass={passProfile} onLike={likeProfile}
             onOpenConversation={onOpenConversation} canUndo={deckHistory.length > 0} onUndo={undoDeck} onRestart={restartDeck} />
@@ -2402,7 +2564,7 @@ function SwipeDeck({ matches, total, me, requests, conversations, onOpenProfile,
     const request = requestBetween(requests, me.id, id);
     const conversation = conversationBetween(conversations, me.id, id);
     const commit = () => {
-      if (dir > 0) { if (conversation) onOpenConversation?.(conversation); else if (request?.status === "PENDING") onPass(id); else onLike(id); }
+      if (dir > 0) { onLike(id, { sendInterest: !conversation && request?.status !== "PENDING" }); if (conversation) onOpenConversation?.(conversation); }
       else onPass(id);
     };
     if (reduced) { resetCard(false); commit(); return; }
@@ -2440,7 +2602,7 @@ function SwipeDeck({ matches, total, me, requests, conversations, onOpenProfile,
       <div className="ss2-deck-end">
         <span className="ss2-deck-end-icon"><Sparkles size={30} /></span>
         <h4>{total === 0 ? "Your next meaningful connection hasn't appeared yet." : "You've seen everyone for now."}</h4>
-        <p>{total === 0 ? "Try widening your filters — your person may be one adjustment away." : "SoulSync will keep looking. Meanwhile, revisit the deck or explore your saved profiles."}</p>
+        <p>{total === 0 ? "Try widening your filters — your person may be one adjustment away." : "SoulSync will keep looking. Meanwhile, revisit the deck or explore your liked profiles."}</p>
         <div className="ss2-deck-end-actions">
           {canUndo && <button type="button" className="secondary-button" onClick={onUndo}><RotateCcw size={15} /> Undo last</button>}
           {total > 0 && <button type="button" className="primary-button" onClick={onRestart}>Restart deck</button>}
@@ -2521,13 +2683,13 @@ function SwipeDeck({ matches, total, me, requests, conversations, onOpenProfile,
           onDragStart: (e) => e.preventDefault(),
           onClickCapture: (e) => { if (Date.now() - suppressClickRef.current < 400) { e.preventDefault(); e.stopPropagation(); } },
           onDoubleClick: (e) => e.preventDefault(),
-          title: "Drag left to pass, right to connect",
+          title: "Drag left to pass, right to like & connect",
         } : {})}>
         <div className="ss2-deck-photo">
           <img src={p.photo} alt={`${p.fullName} profile`} draggable="false" />
           <span className="ss2-deck-shade" aria-hidden="true" />
           <span className="score-chip">{match.overallScore}% compatible</span>
-          {isTop && <><span className="ss2-stamp like" ref={likeStampRef} style={{ opacity: 0 }}>CONNECT</span><span className="ss2-stamp pass" ref={passStampRef} style={{ opacity: 0 }}>PASS</span></>}
+          {isTop && <><span className="ss2-stamp like" ref={likeStampRef} style={{ opacity: 0 }}>LIKE</span><span className="ss2-stamp pass" ref={passStampRef} style={{ opacity: 0 }}>PASS</span></>}
           <span className="ss2-deck-name">{p.fullName}, {p.age}<small>{p.profession} · {p.city}</small></span>
         </div>
         <div className="ss2-deck-body">
@@ -2549,7 +2711,7 @@ function SwipeDeck({ matches, total, me, requests, conversations, onOpenProfile,
       </div>
       <div className="ss2-deck-actions" onPointerDown={(e) => e.stopPropagation()}>
         <button type="button" className="ss2-deck-btn pass" onClick={() => fly(-1)} aria-label={`Pass on ${profile.fullName}`}><X size={26} /><span>Pass</span></button>
-        <span className="ss2-deck-save"><ShortlistButton profileId={profile.id} label={false} /><span>Save</span></span>
+        <span className="ss2-deck-save"><LikeButton profileId={profile.id} ownerId={me.id} label={false} /><span>Like</span></span>
         <button type="button" className="ss2-deck-btn small" onClick={() => onOpenProfile(profile.id)} aria-label={`Explore ${profile.fullName}`}><Compass size={20} /><span>Explore</span></button>
         <button type="button" className="ss2-deck-btn small" onClick={() => onReport(profile.id)} aria-label={`Ask AI about ${profile.fullName}`}><Sparkles size={20} /><span>AI</span></button>
         {conversation ? (
@@ -2585,7 +2747,7 @@ function MatchCard({ match, me, onOpenProfile, onReport, request, conversation, 
       </button>
       <div className="app-actions" aria-label={`Actions for ${profile.fullName}`}>
         <button type="button" className="app-action pass" onClick={onPass} aria-label={`Pass on ${profile.fullName}`}><X size={24} /></button>
-        <ShortlistButton profileId={profile.id} label={false} />
+        <LikeButton profileId={profile.id} ownerId={me.id} label={false} />
         {conversation ? (
           <button type="button" className="app-action chat" onClick={() => onOpenConversation?.(conversation)} aria-label={`Chat with ${profile.fullName}`}><MessageCircle size={24} /></button>
         ) : request?.status === "PENDING" ? (
@@ -2666,7 +2828,7 @@ function MatchCard({ match, me, onOpenProfile, onReport, request, conversation, 
           >
             Pass
           </button>
-          <ShortlistButton profileId={profile.id} />
+          <LikeButton profileId={profile.id} ownerId={me.id} />
         </div>
       </div>
     </article>
@@ -2758,7 +2920,7 @@ function ProfileDetail({
             />
             <VerificationBadges profile={profile} />
             <ManagedByTag profile={profile} />
-            <ShortlistButton profileId={profile.id} />
+            <LikeButton profileId={profile.id} ownerId={loggedInProfile.id} />
             <ReportBlockMenu profile={profile} onBlock={onBack} />
           </div>
         </div>
@@ -2858,7 +3020,7 @@ function ProfileDetail({
           <button type="button" className="primary-button" onClick={onSendInterest} aria-label={`Connect with ${profile.fullName}`}><Heart size={18} /> Connect</button>
         )}
         <button type="button" className="secondary-button" onClick={onToggleAssistant}><Sparkles size={18} /> SoulSync AI</button>
-        <ShortlistButton profileId={profile.id} label={false} />
+        <LikeButton profileId={profile.id} ownerId={loggedInProfile.id} label={false} />
       </div>
 
       {isAssistantOpen && (
