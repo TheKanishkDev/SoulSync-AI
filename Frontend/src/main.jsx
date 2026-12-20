@@ -31,7 +31,7 @@ import { createRoot } from "react-dom/client";
 import "./app.css";
 import "./cinematic.css";
 import EditProfileModal from "./EditProfileModal";
-import { VerificationBadges, ManagedByTag, PrivacyControls, ReportBlockMenu, getBlockedIds, LikeButton, recordRecentlyViewed, RecentlyViewed, WhoViewedMe, AdvancedFilters, NotificationCenter, useLiked, addLiked, removeLiked, isLiked, CompatibilityReportDownload, BiodataGenerator, KundliMatch } from "./features";
+import { PrivacyControls, ReportBlockMenu, getBlockedIds, LikeButton, recordRecentlyViewed, RecentlyViewed, WhoViewedMe, AdvancedFilters, NotificationCenter, useLiked, addLiked, removeLiked, isLiked, CompatibilityReportDownload, BiodataGenerator, KundliMatch } from "./features";
 import { ErrorBoundary, SkeletonCards, EmptyState, trackEvent } from "./polish.jsx";
 import InstallPrompt from "./InstallPrompt";
 import { registerServiceWorker } from "./pwa";
@@ -2136,7 +2136,7 @@ function TopNav({
 
               <div>
                 <h4>{profile.fullName}</h4>
-                <p>Verified Member</p>
+                <p>SoulSync member</p>
               </div>
             </div>
 
@@ -2484,6 +2484,7 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
         ) : displayMatches.length === 0 ? <EmptyState title={isLikedView ? "No one liked yet" : "No one new to discover yet"} message={isLikedView ? "Swipe right on someone you like, or tap the heart, and they will wait for you here." : "SoulSync is still looking. Try widening your filters — your person may be one adjustment away."} /> : null}
         {!isLikedView && discoverMode === "deck" ? (
           <SwipeDeck matches={deckMatches} total={baseMatches.length} me={profile} requests={requests} conversations={conversations}
+            likedCount={likedIds.length} filtersActive={!!filteredIds} onGoLiked={onGoLiked}
             onOpenProfile={onOpenProfile} onReport={onReport} onPass={passProfile} onLike={likeProfile}
             onOpenConversation={onOpenConversation} canUndo={deckHistory.length > 0} onUndo={undoDeck} onRestart={restartDeck} />
         ) : (
@@ -2532,7 +2533,7 @@ function SiteFooter() {
   );
 }
 
-function SwipeDeck({ matches, total, me, requests, conversations, onOpenProfile, onReport, onPass, onLike, onOpenConversation, canUndo, onUndo, onRestart }) {
+function SwipeDeck({ matches, total, me, requests, conversations, likedCount = 0, filtersActive = false, onGoLiked, onOpenProfile, onReport, onPass, onLike, onOpenConversation, canUndo, onUndo, onRestart }) {
   // Drag lives in refs + direct DOM transform: React state here meant stale
   // dx on pointer-up and a re-render per mousemove, so real mouse drags
   // felt stuck / never crossed the threshold.
@@ -2704,7 +2705,6 @@ function SwipeDeck({ matches, total, me, requests, conversations, onOpenProfile,
           <span className="ss2-deck-name">{p.fullName}, {p.age}<small>{p.profession} · {p.city}</small></span>
         </div>
         <div className="ss2-deck-body">
-          <VerificationBadges profile={p} compact /><ManagedByTag profile={p} />
           {sh.chips.length > 0 && <div className="ss2-card-chips">{sh.chips.slice(0, 4).map((chip) => <span key={chip.label} className={chip.kind === "values" ? "ss2-card-chip ss2-card-chip--values" : "ss2-card-chip"}>{chip.label}</span>)}</div>}
           <div className="ss2-card-insight"><InsightLabel /><p>{matchInsight(me, p, match)}</p></div>
           {p.about && <p className="ss2-deck-about">{p.about}</p>}
@@ -2713,8 +2713,23 @@ function SwipeDeck({ matches, total, me, requests, conversations, onOpenProfile,
     );
   };
 
+  const queue = matches.slice(1, 6);
+  const seen = Math.max(0, total - matches.length);
+  const progress = total ? Math.round(((seen + 1) / total) * 100) : 0;
+
   return (
-    <div className="ss2-deck-wrap">
+    <div className="ss2-deck-stage">
+      <div className="ss2-deck-ambient" aria-hidden="true"><IntelligenceNetwork /></div>
+      <aside className="ss2-deck-visual ss2-deck-visual--left" aria-hidden="true">
+        <img className="ss2-deck-ambient-photo" src={profile.photo} alt="" />
+        <span className="ss2-deck-visual-glow" />
+        <span className="ss2-deck-hint ss2-deck-hint--pass"><X size={18} /> PASS <b>←</b></span>
+        <span className="ss2-deck-float ss2-deck-float--a" />
+        <span className="ss2-deck-float ss2-deck-float--b" />
+        <span className="ss2-deck-progress"><i><b style={{ width: `${progress}%` }} /></i><em>{seen + 1} / {total}</em></span>
+      </aside>
+
+      <div className="ss2-deck-wrap">
       <p className="ss2-deck-count" aria-live="polite">{matches.length} of {total} to discover</p>
       <div className="ss2-deck" aria-busy={!!flying}>
         {next && renderCard(next, false)}
@@ -2734,6 +2749,26 @@ function SwipeDeck({ matches, total, me, requests, conversations, onOpenProfile,
         )}
       </div>
       {canUndo && <button type="button" className="ss2-deck-undo" onClick={onUndo}><RotateCcw size={14} /> Undo last swipe</button>}
+      </div>
+
+      <aside className="ss2-deck-visual ss2-deck-visual--right" aria-label="Up next">
+        <img className="ss2-deck-ambient-photo" src={profile.photo} alt="" aria-hidden="true" />
+        <span className="ss2-deck-visual-glow" aria-hidden="true" />
+        <span className="ss2-deck-hint ss2-deck-hint--like" aria-hidden="true"><b>→</b> LIKE <Heart size={18} /></span>
+        <div className="ss2-deck-next-photos">
+          {queue.map((m, i) => (
+            <button key={m.profile.id} type="button" className={`ss2-deck-next-photo n${i}`}
+              onClick={() => onOpenProfile(m.profile.id)} aria-label={`Explore ${m.profile.fullName}`}>
+              <img src={m.profile.photo} alt="" loading="lazy" />
+              <em>{m.overallScore}%</em>
+            </button>
+          ))}
+        </div>
+        <button type="button" className="ss2-deck-liked-chip" onClick={() => onGoLiked?.()} aria-label="Open liked profiles">
+          <Heart size={16} /> {likedCount}
+        </button>
+        <span className="ss2-deck-progress" aria-hidden="true"><i><b style={{ width: `${progress}%` }} /></i><em>{matches.length} left</em></span>
+      </aside>
     </div>
   );
 }
@@ -2777,8 +2812,6 @@ function MatchCard({ match, me, onOpenProfile, onReport, request, conversation, 
             </p>
           </div>
         </div>
-        <VerificationBadges profile={profile} compact />
-        <ManagedByTag profile={profile} />
         {shared.chips.length > 0 && (
           <div className="ss2-card-chips" aria-label={`Shared with ${profile.fullName}`}>
             {shared.chips.map((chip) => (
@@ -2929,8 +2962,6 @@ function ProfileDetail({
               onSendInterest={onSendInterest}
               onOpenConversation={onOpenConversation}
             />
-            <VerificationBadges profile={profile} />
-            <ManagedByTag profile={profile} />
             <LikeButton profileId={profile.id} ownerId={loggedInProfile.id} />
             <ReportBlockMenu profile={profile} onBlock={onBack} />
           </div>
