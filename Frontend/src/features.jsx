@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import "./features.css";
 import { enablePush, getPushState, sendTestPush } from "./push.js";
+import { useScrollLock } from "./scrollLock";
 
 /* ---------------- shared helpers ---------------- */
 
@@ -250,6 +251,7 @@ const REPORT_REASONS = ["Fake profile / photos", "Inappropriate messages", "Aski
 
 export function ReportBlockMenu({ profile, onBlock }) {
   const [open, setOpen] = useState(false);
+  useScrollLock(open);
   const [confirmBlock, setConfirmBlock] = useState(false);
   const [notice, setNotice] = useState("");
   const [blocked, setBlocked] = useState(() => profile && isBlocked(profile.id));
@@ -647,6 +649,7 @@ export function getUnreadCount(requests = [], conversations = [], currentProfile
 
 export function NotificationCenter({ requests = [], conversations = [], onOpenRequests, currentProfileId, loggedInProfileId, apiBase }) {
   const [open, setOpen] = useState(false);
+  useScrollLock(open);
   const [pushState, setPushState] = useState(null);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushMsg, setPushMsg] = useState("");

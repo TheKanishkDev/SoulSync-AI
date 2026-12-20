@@ -1,0 +1,60 @@
+/* ===== Scroll chaining fix (sir, 2026-12-20) =====
+   Chat / AI chat modal centre mein khulta hai — good. But scrolling
+   inside it to the end used to chain into the background page.
+   Now: body is frozen by scrollLock.js while any modal/panel is open,
+   backdrops themselves never scroll, and every modal scroll container
+   contains its own overscroll. Only the open modal scrolls.
+   Imported last so it wins ties over cinematic/mobile layers. */
+
+/* Locked page: no pull-to-refresh / rubber-band chaining either. */
+html.modal-scroll-locked,
+body.modal-scroll-locked {
+  overscroll-behavior: none !important;
+}
+
+/* Sticky nav stays pinned at the viewport top while locked (its height
+   is compensated in scrollLock.js so nothing behind shifts); the
+   notification panel anchored to it stays put too. */
+body.modal-scroll-locked .top-nav {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: var(--scroll-lock-scrollbar, 0px);
+  z-index: 25;
+}
+
+/* Backdrops are NOT scroll containers anymore (they were overflow-y:auto,
+   which is exactly where the wheel/touch chained to). Panels size to the
+   viewport (max-height: calc(100dvh - 2rem) / 94dvh sheet) and scroll
+   internally, so nothing is clipped. */
+.grand-backdrop,
+.modal-overlay {
+  overflow: hidden !important;
+  overscroll-behavior: contain;
+}
+
+/* Every internal scroll container keeps its scroll to itself:
+   at the top/bottom edge the gesture stops instead of chaining
+   to the backdrop or the background page. */
+.chat-window,
+.person-chat-window,
+.request-center,
+.edit-profile-modal,
+.feat-menu,
+.feat-panel,
+.profile-dropdown,
+.assistant-form textarea,
+.person-chat-form textarea {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+
+/* Small panels: cap height and scroll internally on short screens
+   instead of pushing the page around. */
+.feat-menu,
+.feat-panel,
+.profile-dropdown {
+  max-height: min(80dvh, calc(100dvh - 6rem));
+  overflow-y: auto;
+}

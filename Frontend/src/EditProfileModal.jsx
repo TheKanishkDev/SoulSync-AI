@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { useScrollLock } from "./scrollLock";
 import {
   X,
   User,
@@ -84,14 +85,13 @@ export default function EditProfileModal({
     }
   }, [profile]);
 
+  useScrollLock(isOpen); // background locked; only My Profile scrolls
   useEffect(() => {
     if (!isOpen) return undefined;
     const onKey = (e) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
     return () => {
       document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
     };
   }, [isOpen, onClose]);
 
