@@ -5,9 +5,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  Ban, Bell, Check, ChevronDown, Clock, Download,
+  Ban, Bell, Check, ChevronDown, Download,
   Eye, EyeOff, FileText, Flag, Heart, Lock, MoreVertical, Phone,
-  Printer, SlidersHorizontal, Sparkles, Trash2, X,
+  Printer, SlidersHorizontal, Sparkles, X,
 } from "lucide-react";
 import "./features.css";
 import { enablePush, getPushState, sendTestPush } from "./push.js";
@@ -22,7 +22,6 @@ const LS = {
   reported: "soulsync-reported",
   shortlist: "soulsync-shortlist", // legacy, migrated into liked
   liked: "soulsync-liked",
-  recentlyViewed: "soulsync-recently-viewed",
 };
 
 function lsGet(key, fallback) {
@@ -398,17 +397,7 @@ export function useShortlist(ownerId) {
 }
 export const ShortlistButton = LikeButton;
 
-/* ---------------- recently viewed / who viewed me ---------------- */
-
-export const getRecentlyViewed = () => idList(LS.recentlyViewed);
-export function recordRecentlyViewed(id) {
-  if (id == null || id === "") return getRecentlyViewed();
-  const next = [id, ...getRecentlyViewed().filter((x) => !sameId(x, id))].slice(0, 24);
-  lsSet(LS.recentlyViewed, next); emit("soulsync-recent-change"); return next;
-}
-export function clearRecentlyViewed() {
-  lsSet(LS.recentlyViewed, []); emit("soulsync-recent-change");
-}
+/* ---------------- who viewed me ---------------- */
 
 function PersonCard({ profile, sub, onOpenProfile }) {
   const photo = profilePhoto(profile);
@@ -421,42 +410,6 @@ function PersonCard({ profile, sub, onOpenProfile }) {
         <span>{sub || [profile.age && `${profile.age} yrs`, profile.city].filter(Boolean).join(" · ")}</span>
       </span>
     </button>
-  );
-}
-
-export function RecentlyViewed({ profiles = [], onOpenProfile, limit = 8 }) {
-  const [ids, setIds] = useState(getRecentlyViewed);
-  useEffect(() => {
-    const sync = () => setIds(getRecentlyViewed());
-    window.addEventListener("soulsync-recent-change", sync);
-    window.addEventListener("storage", sync);
-    return () => { window.removeEventListener("soulsync-recent-change", sync); window.removeEventListener("storage", sync); };
-  }, []);
-  const viewed = ids
-    .map((id) => profiles.find((p) => sameId(p.id, id)))
-    .filter(Boolean).slice(0, limit);
-  return (
-    <section className="feat-card" aria-label="Recently viewed profiles">
-      <div className="feat-row-between">
-        <div>
-          <p className="feat-eyebrow"><Clock size={12} /> Recently viewed</p>
-          <h3>Profiles you lingered on.</h3>
-        </div>
-        {viewed.length > 0 && (
-          <button type="button" className="feat-btn feat-btn-ghost"
-            onClick={() => { clearRecentlyViewed(); setIds([]); }}>
-            <Trash2 size={15} />Clear
-          </button>
-        )}
-      </div>
-      {viewed.length === 0 ? (
-        <div className="feat-empty">No one here yet — profiles you explore will wait for you here, on this device only.</div>
-      ) : (
-        <div className="feat-people">
-          {viewed.map((p) => <PersonCard key={p.id} profile={p} onOpenProfile={onOpenProfile} />)}
-        </div>
-      )}
-    </section>
   );
 }
 

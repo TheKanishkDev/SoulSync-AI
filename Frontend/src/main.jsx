@@ -31,7 +31,7 @@ import { createRoot } from "react-dom/client";
 import "./app.css";
 import "./cinematic.css";
 import EditProfileModal from "./EditProfileModal";
-import { PrivacyControls, ReportBlockMenu, getBlockedIds, LikeButton, recordRecentlyViewed, RecentlyViewed, WhoViewedMe, AdvancedFilters, NotificationCenter, useLiked, addLiked, removeLiked, isLiked, CompatibilityReportDownload, BiodataGenerator, KundliMatch } from "./features";
+import { PrivacyControls, ReportBlockMenu, getBlockedIds, LikeButton, WhoViewedMe, AdvancedFilters, NotificationCenter, useLiked, addLiked, removeLiked, isLiked, CompatibilityReportDownload, BiodataGenerator, KundliMatch } from "./features";
 import { ErrorBoundary, SkeletonCards, EmptyState, trackEvent } from "./polish.jsx";
 import InstallPrompt from "./InstallPrompt";
 import { registerServiceWorker } from "./pwa";
@@ -911,7 +911,6 @@ if (selectedImage) {
   }
 
   function openProfile(profileId) {
-    recordRecentlyViewed(profileId);
     trackEvent("profile_viewed");
     // Real "Who viewed me" tracking — fire-and-forget, never blocks opening.
     const viewerId = Number(loggedInProfileIdRef.current);
@@ -2512,7 +2511,6 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
         )}
       </section>
       <section className="feat-dashboard-tools">
-        <RecentlyViewed profiles={allProfiles} onOpenProfile={onOpenProfile} />
         <WhoViewedMe profileId={profile.id} apiBase={API_BASE_URL} profiles={allProfiles} onOpenProfile={onOpenProfile} />
         <PrivacyControls profile={profile} />
         <BiodataGenerator profile={profile} />
