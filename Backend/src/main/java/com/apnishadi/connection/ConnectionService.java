@@ -66,8 +66,8 @@ public class ConnectionService {
 		request.setReceiverProfile(receiver);
 		InterestRequestResponse response =
 				InterestRequestResponse.from(interestRequestRepository.save(request));
-		safePush(receiver.getId(), "New interest \uD83D\uDC9B",
-				displayName(sender) + " sent you an interest request",
+		safePush(receiver.getId(), displayName(sender),
+				"Sent you an interest request \uD83D\uDC9B",
 				"/#/matches/requests");
 		return response;
 	}
@@ -86,9 +86,8 @@ public class ConnectionService {
 		Conversation conversation = conversationRepository.findByInterestRequestId(requestId)
 				.orElseGet(() -> createConversation(request));
 		if (!wasAlreadyAccepted) {
-			safePush(request.getSenderProfile().getId(), "Interest accepted \uD83D\uDC9B",
-					displayName(request.getReceiverProfile())
-							+ " accepted your interest \u2014 your private chat is open",
+			safePush(request.getSenderProfile().getId(), displayName(request.getReceiverProfile()),
+					"Accepted your interest \u2014 your private chat is open \uD83D\uDC9B",
 					"/#/matches/chat/" + conversation.getId());
 		}
 		return ConversationResponse.from(conversation);
@@ -160,10 +159,10 @@ public class ConnectionService {
 	}
 
 	private static String preview(String message) {
-		if (message == null) {
-			return "";
+		if (message == null || message.isBlank()) {
+			return "Sent you a message";
 		}
-		String trimmed = message.trim();
+		String trimmed = message.trim().replaceAll("\\s+", " ");
 		return trimmed.length() <= 120 ? trimmed : trimmed.substring(0, 117) + "\u2026";
 	}
 
