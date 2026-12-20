@@ -10,7 +10,7 @@
  * activation deletes every older soulsync-* cache.
  */
 
-const CACHE_VERSION = "v2";
+const CACHE_VERSION = "v3";
 const STATIC_CACHE = `soulsync-static-${CACHE_VERSION}`;
 const SHELL_CACHE = `soulsync-shell-${CACHE_VERSION}`;
 const KNOWN_CACHES = [STATIC_CACHE, SHELL_CACHE];
@@ -140,8 +140,8 @@ self.addEventListener("push", (event) => {
   const url = payload.url || "/";
   const options = {
     body: payload.body || "You have a new update on SoulSync AI.",
-    icon: payload.icon || "/favicon.svg",
-    badge: payload.badge || "/favicon.svg",
+    icon: "/icon-192.png",
+    badge: "/icon-192.png",
     vibrate: [120, 60, 120],
     // Same tag replaces the previous notification for that chat/screen
     // instead of stacking duplicates; renotify still buzzes the phone.
@@ -204,4 +204,14 @@ self.addEventListener("notificationclick", (event) => {
 // Some browsers fire this when a subscription is rotated/revoked. The page
 // re-syncs the subscription on next login (push.js syncPushSubscription),
 // so there is nothing safe to do here without the VAPID key + profileId.
-self.addEventListener("pushsubscriptionchange", () => {});
+self.addEventListener("pushsubscriptionchange", (event) => {
+  // Re-subscribe with the same key so a rotated subscription keeps working;
+  // the page re-saves it to the backend on next login/focus.
+  const key = event.oldSubscription?.options?.applicationServerKey;
+  if (!key) return;
+  event.waitUntil(
+    self.registration.pushManager
+      .subscribe({ userVisibleOnly: true, applicationServerKey: key })
+      .catch(() => null),
+  );
+});
