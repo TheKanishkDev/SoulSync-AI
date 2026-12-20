@@ -5,9 +5,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  BadgeCheck, Ban, Bell, Check, ChevronDown, Clock, Download,
-  Eye, EyeOff, FileText, Flag, Heart, Lock, Mail, MoreVertical, Phone,
-  Printer, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, User, Users, X,
+  Ban, Bell, Check, ChevronDown, Clock, Download,
+  Eye, EyeOff, FileText, Flag, Heart, Lock, MoreVertical, Phone,
+  Printer, SlidersHorizontal, Sparkles, Trash2, X,
 } from "lucide-react";
 import "./features.css";
 import { enablePush, getPushState, sendTestPush } from "./push.js";
@@ -118,74 +118,6 @@ const PRINT_CSS = `
 const printableDoc = (title, body) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>${esc(title)}</title><style>${PRINT_CSS}</style></head><body><div class="sheet">${body}</div></body></html>`;
 const slug = (s) => String(s || "profile").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "profile";
-
-/* ---------------- verification + managed-by ---------------- */
-
-export function getVerification(profile) {
-  const explicit = {
-    email: profile?.emailVerified ?? profile?.isEmailVerified,
-    phone: profile?.phoneVerified ?? profile?.isPhoneVerified,
-    id: profile?.idVerified ?? profile?.govtIdVerified ?? profile?.identityVerified ?? profile?.isIdVerified,
-  };
-  const hasExplicit = Object.values(explicit).some((v) => v != null);
-  const h = seedOf(profile);
-  // Demo derivation (no backend verification yet): most profiles show 2-3 badges.
-  const demo = { email: h % 5 !== 0, phone: h % 4 !== 0, id: h % 3 !== 0 };
-  return {
-    email: explicit.email != null ? Boolean(explicit.email) : demo.email,
-    phone: explicit.phone != null ? Boolean(explicit.phone) : demo.phone,
-    id: explicit.id != null ? Boolean(explicit.id) : demo.id,
-    demo: !hasExplicit,
-  };
-}
-
-export function VerificationBadges({ profile, compact = false }) {
-  if (!profile) return null;
-  const v = getVerification(profile);
-  const items = [
-    { key: "email", label: "Email verified", on: v.email, Icon: Mail },
-    { key: "phone", label: "Phone verified", on: v.phone, Icon: Phone },
-    { key: "id", label: "Govt ID verified", on: v.id, Icon: BadgeCheck },
-  ];
-  return (
-    <div>
-      <div className="feat-badges" aria-label={`Verification for ${profile.fullName || "profile"}`}>
-        {items.map(({ key, label, on, Icon }) => (
-          <span key={key} className={`feat-badge${on ? " feat-badge-on" : ""}`}
-            title={on ? label : `${label.replace(" verified", "")} not verified yet`}>
-            {on ? <Icon size={13} /> : <X size={13} />}{label}
-          </span>
-        ))}
-      </div>
-      {!compact && v.demo && (
-        <span className="feat-demo-note"><ShieldCheck size={12} /> Demo badges — live verification not connected yet</span>
-      )}
-    </div>
-  );
-}
-
-export function getManagedBy(profile) {
-  const raw = profile?.managedBy ?? profile?.profileManagedBy ?? profile?.createdBy ?? profile?.accountManagedBy;
-  if (raw) {
-    const s = String(raw).toLowerCase();
-    if (/parent|mother|father|mom|dad|sibling|brother|sister|family|relative/.test(s)) {
-      return { label: `Profile managed by ${String(raw).replace(/^./, (c) => c.toUpperCase())}`, byParent: true, demo: false };
-    }
-    return { label: "Profile managed by Self", byParent: false, demo: false };
-  }
-  const byParent = seedOf(profile) % 4 === 0;
-  return { label: byParent ? "Profile managed by Parent" : "Profile managed by Self", byParent, demo: true };
-}
-
-export function ManagedByTag({ profile }) {
-  if (!profile) return null;
-  const m = getManagedBy(profile);
-  return (
-    <span className="feat-tag" title={m.demo ? "Demo value — not set on this profile yet" : m.label}>
-      {m.byParent ? <Users size={13} /> : <User size={13} />}{m.label}
-    </span>
-  );
-}
 
 /* ---------------- privacy controls ---------------- */
 
@@ -1054,7 +986,6 @@ export function biodataRows(profile) {
     ["Family type", profile.familyType],
     ["Wants children", profile.wantsChildren],
     ["Relocation", profile.relocation],
-    ["Profile managed by", getManagedBy(profile).byParent ? "Parent / family" : "Self"],
     ["About", profile.about],
     ["Life goals", profile.lifeGoals],
     ["Partner expectations", profile.partnerExpectations],
@@ -1101,7 +1032,6 @@ export function BiodataGenerator({ profile, defaultOpen = false }) {
                 {[profile.age && `${profile.age} years`, heightLabel(profile.heightCm),
                   [profile.city, profile.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}
               </p>
-              <div className="feat-row"><ManagedByTag profile={profile} /></div>
             </div>
           </div>
           <table className="feat-biodata-table">
