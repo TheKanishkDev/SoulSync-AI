@@ -340,3 +340,221 @@ img, video { max-width: 100%; }
   .fx-reveal { opacity: 1 !important; transform: none !important; filter: none !important; }
   .cinema-marquee-track { animation: none !important; }
 }
+
+/* =====================================================================
+   PHONE APP SHELL (2026-12-20) — Tinder/Bumble/Shaadi-style flow,
+   SoulSync gold/dark identity. Desktop: new shell pieces hidden.
+   ===================================================================== */
+.mobile-tab-bar, .mobile-top-actions, .app-actions, .match-overlay,
+.detail-sticky-actions { display: none; }
+
+@media (max-width: 768px) {
+  :root { --app-topbar: calc(env(safe-area-inset-top, 0px) + 3.6rem);
+          --app-tabbar: calc(env(safe-area-inset-bottom, 0px) + 4.1rem); }
+  body { background: #0a0507; }
+  main.app-shell { display: flex; flex-direction: column; padding-bottom: var(--app-tabbar); }
+  main.app-shell > .top-nav { order: 0; }
+  main.app-shell > .match-section { order: 1; }
+  main.app-shell > .feat-dashboard-tools { order: 2; }
+  main.app-shell > .dashboard-hero { order: 3; }
+  main.app-shell > .cinema-marquee { order: 4; }
+  main.app-shell.modal-open { padding-bottom: 0; }
+
+  /* ---- Top app bar: logo left, filter + bell right ---- */
+  .top-nav {
+    position: sticky; top: 0; z-index: 60; height: var(--app-topbar);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: env(safe-area-inset-top, 0px) 1rem 0 !important; gap: .5rem !important;
+    background: rgba(10,5,7,.97) !important; border-bottom: 1px solid rgba(215,180,106,.16);
+    box-shadow: 0 8px 24px rgba(0,0,0,.35);
+  }
+  .top-nav .nav-links, .top-nav .nav-request-button, .top-nav .nav-profile > span,
+  .top-nav .nav-profile .dropdown-arrow { display: none !important; }
+  .brand-button { font-size: 1.12rem !important; letter-spacing: .02em; gap: .55rem !important; padding: 0 !important; }
+  .brand-mark.small { width: 2.15rem !important; height: 2.15rem !important; border-radius: 12px !important; font-size: .8rem; }
+  .mobile-top-actions { display: flex; align-items: center; gap: .45rem; margin-left: auto; }
+  .mobile-icon-button, .mobile-top-actions .feat-icon-btn {
+    width: 2.75rem; height: 2.75rem; border-radius: 999px; display: grid; place-items: center;
+    background: rgba(255,255,255,.06); border: 1px solid rgba(215,180,106,.22); color: var(--gold-2);
+  }
+  .top-nav .nav-profile { padding: 0 !important; background: none !important; border: 0 !important; }
+  .top-nav .nav-profile > img { width: 2.5rem !important; height: 2.5rem !important; border-radius: 999px; object-fit: cover; border: 2px solid rgba(215,180,106,.55); }
+  /* bell now lives in top bar; hide the dashboard-tools copy on phones */
+  .feat-dashboard-tools > .feat-menu-wrap:first-child { display: none; }
+
+  /* ---- Bottom tab bar ---- */
+  .mobile-tab-bar {
+    display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 70;
+    padding: .45rem .6rem calc(env(safe-area-inset-bottom, 0px) + .45rem);
+    background: rgba(12,6,8,.98); border-top: 1px solid rgba(215,180,106,.18);
+    box-shadow: 0 -10px 30px rgba(0,0,0,.45); transition: transform .3s ease, opacity .3s ease;
+  }
+  main.app-shell.modal-open .mobile-tab-bar { transform: translateY(110%); opacity: 0; pointer-events: none; }
+  .mobile-tab {
+    min-height: 3.2rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .18rem;
+    background: none; border: 0; border-radius: 16px; color: rgba(245,234,217,.55);
+    font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; cursor: pointer;
+  }
+  .mobile-tab.active { color: var(--gold-2); background: rgba(215,180,106,.12); }
+  .mobile-tab-icon { position: relative; display: grid; place-items: center; height: 1.6rem; }
+  .mobile-tab-icon img { width: 1.55rem; height: 1.55rem; border-radius: 999px; object-fit: cover; border: 2px solid currentColor; }
+  .mobile-tab-badge {
+    position: absolute; top: -.45rem; right: -.85rem; min-width: 1.15rem; height: 1.15rem; padding: 0 .28rem;
+    border-radius: 999px; background: linear-gradient(135deg, var(--gold-2), var(--gold)); color: #241503;
+    font-size: .62rem; font-weight: 900; display: grid; place-items: center;
+  }
+
+  /* ---- Matches: full-height snap card feed ---- */
+  .match-section { padding: .8rem .8rem 1.2rem !important; }
+  .match-section .section-heading { display: none; }
+  .match-grid {
+    display: grid !important; grid-template-columns: 1fr !important; gap: 0 !important;
+    height: calc(100dvh - var(--app-topbar) - var(--app-tabbar) - 1.6rem);
+    overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain;
+    scrollbar-width: none; border-radius: 26px;
+  }
+  .match-grid::-webkit-scrollbar { display: none; }
+  .match-card {
+    position: relative; height: 100%; min-height: 100%; scroll-snap-align: start; scroll-snap-stop: always;
+    border-radius: 26px !important; overflow: hidden; border: 1px solid rgba(215,180,106,.2) !important;
+    background: #160a0e; box-shadow: 0 22px 50px rgba(0,0,0,.5);
+  }
+  .match-image-wrap { position: absolute !important; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; cursor: pointer; }
+  .match-card img { width: 100%; height: 100% !important; aspect-ratio: auto !important; object-fit: cover; object-position: center 18%; }
+  .match-image-wrap::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(180deg, rgba(5,2,3,.28) 0%, transparent 30%, transparent 46%, rgba(5,2,3,.55) 68%, rgba(5,2,3,.94) 100%);
+  }
+  .image-chip { top: 1rem !important; left: 1rem !important; z-index: 2; }
+  .score-chip { top: 1rem !important; right: 1rem !important; z-index: 2;
+    background: linear-gradient(135deg, var(--gold-2), var(--gold)) !important; color: #241503 !important; font-weight: 900; }
+  .match-overlay {
+    display: grid; gap: .22rem; position: absolute; left: 1.15rem; right: 1.15rem; bottom: 6.4rem; z-index: 2;
+    text-align: left; color: #fff7e8; pointer-events: none;
+  }
+  .match-overlay-name { font-family: Georgia, "Times New Roman", serif; font-size: clamp(1.9rem, 8vw, 2.5rem); font-weight: 700; line-height: 1.05; text-shadow: 0 3px 18px rgba(0,0,0,.6); }
+  .match-overlay-meta { font-size: .98rem; font-weight: 650; color: rgba(255,247,232,.92); }
+  .match-overlay-reason { font-size: .86rem; line-height: 1.45; color: rgba(255,247,232,.75);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .match-card-body { display: none !important; }
+  .app-actions {
+    display: flex; position: absolute; left: 0; right: 0; bottom: 1.15rem; z-index: 3;
+    align-items: center; justify-content: center; gap: 1rem;
+  }
+  .app-action, .app-actions .feat-btn {
+    width: 3.6rem !important; height: 3.6rem !important; min-height: 3.6rem !important; padding: 0 !important;
+    border-radius: 999px !important; display: grid !important; place-items: center; cursor: pointer;
+    background: rgba(20,10,13,.88) !important; border: 1.5px solid rgba(255,247,232,.28) !important; color: #fff7e8 !important;
+    box-shadow: 0 12px 28px rgba(0,0,0,.45); transition: transform .15s ease;
+  }
+  .app-action:active, .app-actions .feat-btn:active { transform: scale(.92); }
+  .app-action.pass { color: #ff8f8f !important; }
+  .app-action.interest, .app-action.chat {
+    width: 4.15rem !important; height: 4.15rem !important; min-height: 4.15rem !important;
+    background: linear-gradient(135deg, var(--gold-2), var(--gold)) !important; color: #241503 !important; border: 0 !important;
+  }
+  .app-action.interest.sent { opacity: .75; }
+  .app-action.ai { color: var(--gold-2) !important; border-color: rgba(215,180,106,.5) !important; }
+  .app-actions .feat-btn[aria-pressed="true"] { background: rgba(215,180,106,.9) !important; color: #241503 !important; }
+  .pass-reset { margin: 1rem auto; display: block; min-height: 3rem; }
+  .pol-skeletons, .pol-empty { min-height: 55dvh; display: grid; place-items: center; }
+
+  /* Tools/hero become the scroll-down "discover more" area below the feed */
+  .feat-dashboard-tools { padding: 1.1rem .9rem !important; gap: .9rem; }
+  .feat-card { border-radius: 20px !important; padding: 1.05rem !important; }
+  .dashboard-hero { padding: 2rem 1.2rem !important; border-radius: 0; }
+  .dashboard-hero h1 { font-size: clamp(1.9rem, 8vw, 2.4rem) !important; }
+  .hero-stats { grid-template-columns: repeat(3, 1fr) !important; gap: .6rem !important; }
+  .metric { padding: .85rem .7rem !important; border-radius: 16px !important; }
+  .metric strong { font-size: 1.35rem !important; }
+  .metric span, .metric small { font-size: .66rem !important; line-height: 1.4; }
+  .cinema-marquee { display: none; }
+
+  /* ---- Landing/login: clean app welcome ---- */
+  .login-panel { justify-content: flex-start; gap: .9rem !important; }
+  .login-panel h1 { font-size: clamp(2.15rem, 9.5vw, 2.7rem) !important; }
+  .login-proof-strip, .login-status { display: none !important; }
+  .private-access {
+    background: rgba(16,8,11,.92); border: 1px solid rgba(215,180,106,.22); border-radius: 24px;
+    padding: 1.1rem; box-shadow: 0 24px 55px rgba(0,0,0,.5);
+  }
+  .auth-tabs { border-radius: 999px !important; }
+  .tab-button { border-radius: 999px !important; }
+  .floating-input input, .login-field select, .auth-form textarea { border-radius: 16px !important; }
+  .login-panel .auth-form .primary-button { border-radius: 999px !important; min-height: 3.6rem; font-size: 1.02rem; }
+
+  /* ---- Profile detail: full-bleed photo + sticky actions ---- */
+  .detail-hero { padding: 0 0 1.4rem !important; }
+  .detail-hero > .text-button {
+    position: fixed; top: calc(env(safe-area-inset-top, 0px) + .65rem); left: .8rem; z-index: 65;
+    min-height: 2.75rem; padding: .55rem 1rem; border-radius: 999px;
+    background: rgba(10,5,7,.82); border: 1px solid rgba(215,180,106,.35); color: var(--gold-2); font-weight: 800;
+  }
+  .detail-layout { gap: 0 !important; }
+  .detail-photo-frame { border-radius: 0 0 28px 28px !important; border: 0 !important; }
+  .detail-photo { height: 62dvh !important; aspect-ratio: auto !important; object-position: center 16%; }
+  .detail-copy { padding: 1.25rem 1.15rem 0; display: grid; gap: .85rem; }
+  .detail-copy h1 { margin: 0; }
+  .detail-copy > .primary-button, .detail-copy > .secondary-button,
+  .detail-copy .connection-note { display: none !important; }
+  .bio-section { padding: 1.4rem .9rem !important; gap: .9rem; }
+  .info-block { border-radius: 20px !important; }
+  .feat-detail-extras { padding: 0 .9rem 1.4rem !important; gap: .9rem; }
+  .detail-sticky-actions {
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 68; gap: .65rem; align-items: center;
+    padding: .7rem .9rem calc(env(safe-area-inset-bottom, 0px) + .7rem);
+    background: rgba(12,6,8,.98); border-top: 1px solid rgba(215,180,106,.2); box-shadow: 0 -12px 32px rgba(0,0,0,.5);
+  }
+  main.app-shell.viewing-profile { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 5.6rem); }
+  main.app-shell.viewing-profile .mobile-tab-bar { display: none; }
+  .detail-sticky-actions .primary-button, .detail-sticky-actions .secondary-button {
+    flex: 1; min-height: 3.4rem; border-radius: 999px !important; display: inline-flex; align-items: center; justify-content: center; gap: .45rem; font-weight: 850;
+  }
+  .detail-sticky-actions .feat-btn {
+    width: 3.4rem !important; height: 3.4rem !important; min-height: 3.4rem !important; padding: 0 !important;
+    border-radius: 999px !important; display: grid !important; place-items: center; flex: none;
+  }
+
+  /* ---- Requests/chats + chat: full-screen app sheets ---- */
+  .grand-backdrop > .request-center, .grand-backdrop > .person-chat-popover,
+  .grand-backdrop > .assistant-popover {
+    height: 100dvh !important; max-height: 100dvh !important; border-radius: 0 !important;
+  }
+  .request-center { padding: calc(env(safe-area-inset-top, 0px) + 1.1rem) 1rem calc(env(safe-area-inset-bottom, 0px) + 1.2rem) !important; }
+  .request-center h3 { font-size: 1.7rem; margin: .3rem 0 1.1rem; }
+  .request-center-section h4 { font-size: .72rem; letter-spacing: .16em; text-transform: uppercase; color: var(--gold); margin: 1.2rem 0 .65rem; }
+  .conversation-row, .request-item {
+    width: 100%; display: flex; align-items: center; gap: .85rem; text-align: left;
+    padding: .8rem .9rem !important; border-radius: 18px !important; margin-bottom: .6rem;
+    background: rgba(255,255,255,.045) !important; border: 1px solid rgba(215,180,106,.14) !important; color: inherit;
+  }
+  .conversation-row img, .request-item img { width: 3.3rem !important; height: 3.3rem !important; border-radius: 999px !important; object-fit: cover; flex: none; }
+  .request-actions { display: flex; gap: .5rem; margin-left: auto; }
+  .request-actions .primary-button, .request-actions .secondary-button { min-height: 2.75rem; border-radius: 999px !important; padding: .55rem 1rem !important; }
+  .person-chat-header, .assistant-chat-header {
+    padding: calc(env(safe-area-inset-top, 0px) + .8rem) 1rem .8rem !important;
+    border-bottom: 1px solid rgba(215,180,106,.16); background: rgba(14,7,10,.98);
+  }
+  .person-chat-header img { width: 2.9rem !important; height: 2.9rem !important; border-radius: 999px !important; object-fit: cover; }
+  .person-chat-window, .chat-window { flex: 1; }
+  .person-message, .chat-bubble { border-radius: 20px !important; padding: .7rem .95rem !important; }
+  .person-message.mine { border-bottom-right-radius: 6px !important; }
+  .person-message:not(.mine) { border-bottom-left-radius: 6px !important; }
+  .person-chat-form, .assistant-form { display: flex; align-items: flex-end; gap: .6rem; }
+  .person-chat-form textarea, .assistant-form textarea { flex: 1; border-radius: 22px !important; min-height: 3.1rem; max-height: 7rem; }
+  .person-chat-form .primary-button { border-radius: 999px !important; min-height: 3.1rem; padding: .7rem 1.25rem !important; flex: none; }
+
+  /* prompts sit above tab bar, never under it */
+  .soulsync-install-prompt { bottom: calc(var(--app-tabbar) + .7rem); }
+  .feat-toast { top: calc(var(--app-topbar) + .6rem); }
+}
+@media (max-width: 768px) {
+  .score-chip { left: auto !important; bottom: auto !important; }
+  .app-actions .feat-btn svg, .detail-sticky-actions .feat-btn svg { width: 24px; height: 24px; }
+  .mobile-top-actions .feat-panel {
+    position: fixed !important; left: .75rem !important; right: .75rem !important; width: auto !important;
+    top: calc(var(--app-topbar) + .6rem) !important; max-height: 72dvh; overflow-y: auto;
+    background: rgba(18,8,12,.98) !important; border-radius: 22px !important; z-index: 80;
+  }
+  .profile-dropdown { top: calc(var(--app-topbar) + .5rem) !important; }
+}

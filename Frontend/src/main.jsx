@@ -12,18 +12,25 @@ import {
   ShieldCheck,
   Sparkles,
   ImagePlus,
+  Bookmark,
+  MessageCircle,
+  SlidersHorizontal,
+  X,
+  Check,
 } from "lucide-react";
 import { createRoot } from "react-dom/client";
 import "./app.css";
 import "./cinematic.css";
 import EditProfileModal from "./EditProfileModal";
-import { VerificationBadges, ManagedByTag, PrivacyControls, ReportBlockMenu, getBlockedIds, ShortlistButton, recordRecentlyViewed, RecentlyViewed, WhoViewedMe, AdvancedFilters, NotificationCenter, CompatibilityReportDownload, BiodataGenerator, KundliMatch } from "./features";
+import { VerificationBadges, ManagedByTag, PrivacyControls, ReportBlockMenu, getBlockedIds, ShortlistButton, recordRecentlyViewed, RecentlyViewed, WhoViewedMe, AdvancedFilters, NotificationCenter, useShortlist, CompatibilityReportDownload, BiodataGenerator, KundliMatch } from "./features";
 import { ErrorBoundary, SkeletonCards, EmptyState, trackEvent, AnalyticsPanel } from "./polish.jsx";
 import InstallPrompt from "./InstallPrompt";
 import { registerServiceWorker } from "./pwa";
 import NotificationPrompt, { NotificationToast } from "./NotificationPrompt";
 import { syncPushSubscription, showLocalNotification } from "./push";
-import "./mobile.css"; // last: mobile UX/perf layer wins ties
+import "./mobile.css"; // mobile UX/perf layer
+import { useScrollLock } from "./scrollLock";
+import "./scroll-lock.css"; // last: modal scroll containment wins ties
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ?? "https://soulsync-ai-8hyt.onrender.com/api";
@@ -435,6 +442,7 @@ function App() {
   const [selectedConversationId, setSelectedConversationId] = useState(restoredProfileId ? initialRoute.conversationId : null);
   const [personMessages, setPersonMessages] = useState([]);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(Boolean(restoredProfileId && initialRoute.modal === "my-profile"));
+  const [mobileTab, setMobileTab] = useState("matches"); // phone app-shell tab: matches | shortlist
   const [selectedImage, setSelectedImage] = useState(null);
   const [toast, setToast] = useState(null);
   const knownIncomingRequestIds = useRef(new Set());
@@ -572,8 +580,16 @@ function App() {
       const nextMessage = JSON.parse(event.data);
       if (nextMessage.senderProfileId !== Number(loggedInProfileId)) {
         playNotificationTone("message");
-        setToast({ title: "New message", body: "You have a new chat message." });
-        if (document.hidden) showLocalNotification("New message", "You have a new chat message on SoulSync.", "/#/matches");
+        const senderName = nextMessage.senderName?.trim() || "SoulSync AI";
+        const messagePreview = (nextMessage.message || "").trim().replace(/\s+/g, " ") || "Sent you a message";
+        setToast({ title: senderName, body: messagePreview });
+        if (document.hidden) {
+          showLocalNotification(
+            senderName,
+            messagePreview,
+            `/#/matches/chat/${nextMessage.conversationId || selectedConversationId}`,
+          );
+        }
         window.setTimeout(() => setToast(null), 6000);
       }
       setPersonMessages((currentMessages) =>
@@ -1114,14 +1130,21 @@ if (selectedImage) {
       )
       .map((request) => request.id);
 
-    const hasNewRequest = incomingRequestIds.some(
-      (requestId) => !knownIncomingRequestIds.current.has(requestId),
+    const newRequests = requests.filter(
+      (request) =>
+        request.status === "PENDING" &&
+        request.receiverProfile.id === Number(profileId) &&
+        !knownIncomingRequestIds.current.has(request.id),
     );
 
-    if (didLoadRequests.current && hasNewRequest) {
+    if (didLoadRequests.current && newRequests.length > 0) {
       playNotificationTone("request");
-      setToast({ title: "New interest received 💛", body: "Someone sent you an interest request." });
-      if (document.hidden) showLocalNotification("New interest received 💛", "Someone sent you an interest request.", "/#/matches/requests");
+      const senderName = newRequests[0].senderProfile?.fullName?.trim() || "Someone";
+      const body = newRequests.length > 1
+        ? `${senderName} and ${newRequests.length - 1} more sent you an interest request 💛`
+        : "Sent you an interest request 💛";
+      setToast({ title: senderName, body });
+      if (document.hidden) showLocalNotification(senderName, body, "/#/matches/requests");
       window.setTimeout(() => setToast(null), 6000);
     }
 
@@ -1141,8 +1164,9 @@ if (selectedImage) {
     );
   }
 
+  const anyModalOpen = isRequestCenterOpen || isProfileModalOpen || isAssistantOpen || Boolean(selectedConversation);
   return (
-    <main>
+    <main className={`app-shell tab-${mobileTab}${selectedProfile ? " viewing-profile" : ""}${anyModalOpen ? " modal-open" : ""}`}>
       <CinematicIntro />
       <CinematicFX />
       <TopNav
@@ -1173,6 +1197,13 @@ if (selectedImage) {
           setIsProfileModalOpen(true);
         }}
         onLogout={resetToLogin}
+        requests={interestRequests}
+        conversations={conversations}
+        onOpenFilters={() => {
+          setSelectedProfileId(null);
+          setMobileTab("matches");
+          window.setTimeout(() => document.getElementById("dashboard-tools")?.scrollIntoView({ behavior: "smooth" }), 60);
+        }}
       />
 
       {isRequestCenterOpen && (
@@ -1233,6 +1264,9 @@ if (selectedImage) {
             setSelectedProfileId(Number(matchId));
             createReport(matchId);
           }}
+          view={mobileTab}
+          onSendInterest={sendInterest}
+          onOpenConversation={openConversation}
         />
       )}
 
@@ -1299,7 +1333,37 @@ if (selectedImage) {
   }
 }}
       />
+      <MobileTabBar
+        profile={loggedInProfile}
+        activeTab={isProfileModalOpen ? "profile" : isRequestCenterOpen || selectedConversation ? "chats" : mobileTab}
+        pendingCount={pendingIncomingRequests.length}
+        onMatches={() => { setMobileTab("matches"); setSelectedProfileId(null); setIsRequestCenterOpen(false); setIsProfileModalOpen(false); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+        onShortlist={() => { setMobileTab("shortlist"); setSelectedProfileId(null); setIsRequestCenterOpen(false); setIsProfileModalOpen(false); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+        onChats={() => setIsRequestCenterOpen(true)}
+        onProfile={() => setIsProfileModalOpen(true)}
+      />
     </main>
+  );
+}
+
+function MobileTabBar({ profile, activeTab, pendingCount, onMatches, onShortlist, onChats, onProfile }) {
+  const { shortlistIds } = useShortlist();
+  const tabs = [
+    { id: "matches", label: "Matches", icon: <Heart size={22} />, onClick: onMatches, badge: 0 },
+    { id: "shortlist", label: "Shortlist", icon: <Bookmark size={22} />, onClick: onShortlist, badge: shortlistIds.length },
+    { id: "chats", label: "Chats", icon: <MessageCircle size={22} />, onClick: onChats, badge: pendingCount },
+    { id: "profile", label: "Profile", icon: <img src={profile.photo} alt="" />, onClick: onProfile, badge: 0 },
+  ];
+  return (
+    <nav className="mobile-tab-bar" aria-label="Primary">
+      {tabs.map((tab) => (
+        <button key={tab.id} type="button" className={activeTab === tab.id ? "mobile-tab active" : "mobile-tab"}
+          aria-current={activeTab === tab.id ? "page" : undefined} onClick={tab.onClick}>
+          <span className="mobile-tab-icon">{tab.icon}{tab.badge > 0 && <span className="mobile-tab-badge">{tab.badge > 99 ? "99+" : tab.badge}</span>}</span>
+          <span>{tab.label}</span>
+        </button>
+      ))}
+    </nav>
   );
 }
 
@@ -1754,8 +1818,12 @@ function TopNav({
   onOpenProfile,
   onDeleteAccount,
   onLogout,
+  requests = [],
+  conversations = [],
+  onOpenFilters,
 }) {
   const [showMenu, setShowMenu] = useState(false);
+  useScrollLock(showMenu);
   const navProfileRef = useRef(null);
   useEffect(() => {
     if (!showMenu) return undefined;
@@ -1781,6 +1849,12 @@ function TopNav({
       <div className="nav-links">
         <button type="button" onClick={onGoMatches}>Matches</button>
         <button type="button" onClick={onOpenAdvisor}>AI advisor</button>
+      </div>
+      <div className="mobile-top-actions">
+        <button type="button" className="mobile-icon-button" onClick={onOpenFilters} aria-label="Filters">
+          <SlidersHorizontal size={20} />
+        </button>
+        <NotificationCenter requests={requests} conversations={conversations} currentProfileId={profile.id} onOpenRequests={onOpenRequestCenter} apiBase={API_BASE_URL} />
       </div>
       <button className="nav-request-button" onClick={onOpenRequestCenter}>
         Requests
@@ -1888,11 +1962,16 @@ function TopNav({
 }
 
 
-function Dashboard({ profile, matches, allProfiles = [], requests = [], conversations = [], onOpenRequests, status, onOpenProfile, onReport, onLogout }) {
+function Dashboard({ profile, matches, allProfiles = [], requests = [], conversations = [], onOpenRequests, status, onOpenProfile, onReport, onLogout, view = "matches", onSendInterest, onOpenConversation }) {
   const [filteredIds, setFilteredIds] = useState(null);
+  const [passedIds, setPassedIds] = useState([]);
+  const { shortlistIds } = useShortlist();
   const blockedIds = getBlockedIds();
   const sourceProfiles = matches.map((m) => m.profile);
-  const displayMatches = matches.filter((m) => !blockedIds.some((id) => Number(id) === Number(m.profile.id)) && (!filteredIds || filteredIds.some((id) => Number(id) === Number(m.profile.id))));
+  const displayMatches = matches.filter((m) => !blockedIds.some((id) => Number(id) === Number(m.profile.id))
+    && !passedIds.some((id) => Number(id) === Number(m.profile.id))
+    && (view !== "shortlist" || shortlistIds.some((id) => Number(id) === Number(m.profile.id)))
+    && (!filteredIds || filteredIds.some((id) => Number(id) === Number(m.profile.id))));
   const bestScore = matches[0]?.overallScore ?? 0;
 
   return (
@@ -1923,7 +2002,7 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
         </div>
       </div>
 
-      <section className="feat-dashboard-tools">
+      <section className="feat-dashboard-tools" id="dashboard-tools">
         <NotificationCenter requests={requests} conversations={conversations} currentProfileId={profile.id} onOpenRequests={onOpenRequests} apiBase={API_BASE_URL} />
         <AdvancedFilters key={sourceProfiles.length} profiles={sourceProfiles} onFiltered={(list) => setFilteredIds(list.map((x) => x.id))} />
         <RecentlyViewed profiles={allProfiles} onOpenProfile={onOpenProfile} />
@@ -1934,12 +2013,15 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
       </section>
       <section className="match-section" id="matches">
         <div className="section-heading">
-          <p className="eyebrow">Recommended matches</p>
+          <p className="eyebrow">{view === "shortlist" ? "Your shortlist" : "Recommended matches"}</p>
           <h3>
-            Ranked for your city, lifestyle, family plan and long-term goals.
+            {view === "shortlist" ? "Profiles you saved for a closer look." : "Ranked for your city, lifestyle, family plan and long-term goals."}
           </h3>
         </div>
-        {status && status.toLowerCase().includes("connecting") && displayMatches.length === 0 ? <SkeletonCards count={6} /> : displayMatches.length === 0 ? <EmptyState title="No matches found" message="Try widening your filters — your person may be one adjustment away." /> : null}
+        {status && status.toLowerCase().includes("connecting") && displayMatches.length === 0 ? <SkeletonCards count={6} /> : displayMatches.length === 0 ? <EmptyState title={view === "shortlist" ? "No shortlisted profiles yet" : "No matches found"} message={view === "shortlist" ? "Tap the bookmark on any profile and it will wait for you here." : "Try widening your filters — your person may be one adjustment away."} /> : null}
+        {passedIds.length > 0 && displayMatches.length === 0 && (
+          <button type="button" className="secondary-button pass-reset" onClick={() => setPassedIds([])}>Show passed profiles again</button>
+        )}
         <div className="match-grid">
           {displayMatches.map((match) => (
             <MatchCard
@@ -1947,6 +2029,11 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
               key={match.profile.id}
               onOpenProfile={onOpenProfile}
               onReport={onReport}
+              request={requestBetween(requests, profile.id, match.profile.id)}
+              conversation={conversationBetween(conversations, profile.id, match.profile.id)}
+              onPass={() => setPassedIds((ids) => [...ids, match.profile.id])}
+              onSendInterest={() => onSendInterest?.(match.profile.id)}
+              onOpenConversation={onOpenConversation}
             />
           ))}
         </div>
@@ -1955,7 +2042,7 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
   );
 }
 
-function MatchCard({ match, onOpenProfile, onReport }) {
+function MatchCard({ match, onOpenProfile, onReport, request, conversation, onPass, onSendInterest, onOpenConversation }) {
   const profile = match.profile;
 
   return (
@@ -1964,10 +2051,27 @@ function MatchCard({ match, onOpenProfile, onReport }) {
         className="image-button match-image-wrap"
         onClick={() => onOpenProfile(profile.id)}
       >
-        <img src={profile.photo} alt={`${profile.fullName} profile`} />
+        <img src={profile.photo} alt={`${profile.fullName} profile`} loading="lazy" />
         <span className="image-chip">{profile.city}</span>
         <span className="score-chip">{match.overallScore}% match</span>
+        <span className="match-overlay">
+          <span className="match-overlay-name">{profile.fullName}, {profile.age}</span>
+          <span className="match-overlay-meta">{profile.profession} · {profile.city}</span>
+          {match.topReasons?.[0] && <span className="match-overlay-reason">{match.topReasons[0]}</span>}
+        </span>
       </button>
+      <div className="app-actions" aria-label={`Actions for ${profile.fullName}`}>
+        <button type="button" className="app-action pass" onClick={onPass} aria-label={`Pass on ${profile.fullName}`}><X size={24} /></button>
+        <ShortlistButton profileId={profile.id} label={false} />
+        {conversation ? (
+          <button type="button" className="app-action chat" onClick={() => onOpenConversation?.(conversation)} aria-label={`Chat with ${profile.fullName}`}><MessageCircle size={24} /></button>
+        ) : request?.status === "PENDING" ? (
+          <button type="button" className="app-action interest sent" disabled aria-label="Interest sent"><Check size={24} /></button>
+        ) : (
+          <button type="button" className="app-action interest" onClick={onSendInterest} aria-label={`Send interest to ${profile.fullName}`}><Heart size={24} /></button>
+        )}
+        <button type="button" className="app-action ai" onClick={() => onReport(profile.id)} aria-label={`Ask AI about ${profile.fullName}`}><Sparkles size={22} /></button>
+      </div>
       <div className="match-card-body">
         <div className="match-title-row">
           <div>
@@ -2104,6 +2208,18 @@ function ProfileDetail({
         />
       </section>
 
+      <div className="detail-sticky-actions">
+        {conversation ? (
+          <button type="button" className="primary-button" onClick={() => onOpenConversation(conversation)}><MessageCircle size={18} /> Chat</button>
+        ) : request?.status === "PENDING" ? (
+          <button type="button" className="primary-button" disabled><Check size={18} /> Interest sent</button>
+        ) : (
+          <button type="button" className="primary-button" onClick={onSendInterest}><Heart size={18} /> Send interest</button>
+        )}
+        <button type="button" className="secondary-button" onClick={onToggleAssistant}><Sparkles size={18} /> AI Advisor</button>
+        <ShortlistButton profileId={profile.id} label={false} />
+      </div>
+
       {isAssistantOpen && (
         <AssistantPopover
           messages={aiMessages}
@@ -2160,14 +2276,14 @@ function ConnectionActions({
 }
 
 function AssistantPopover({ messages, onClose, onReport, onSendMessage }) {
+  useScrollLock(true); // background locked; only this chat scrolls
   const [message, setMessage] = useState(
     "Is this a good match for me? Tell me honestly.",
   );
   useEffect(() => {
     const onKey = (e) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = ""; };
+    return () => { document.removeEventListener("keydown", onKey); };
   }, [onClose]);
 
   return (
@@ -2210,6 +2326,12 @@ function AssistantPopover({ messages, onClose, onReport, onSendMessage }) {
           autoFocus
           value={message}
           onChange={(event) => setMessage(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}
           placeholder="Ask about this match, family, career, city, children plans..."
           rows="3"
         />
@@ -2234,6 +2356,7 @@ function RequestCenter({
   onDecline,
   onOpenConversation,
 }) {
+  useScrollLock(true); // background locked; only this panel scrolls
   const incoming = requests.filter(
     (request) => request.receiverProfile.id === loggedInProfile.id,
   );
@@ -2244,8 +2367,7 @@ function RequestCenter({
   useEffect(() => {
     const onKey = (e) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = ""; };
+    return () => { document.removeEventListener("keydown", onKey); };
   }, [onClose]);
 
   return (
@@ -2390,6 +2512,7 @@ function PersonChatPopover({
   onClose,
   onSendMessage,
 }) {
+  useScrollLock(true); // background locked; only this chat scrolls
   const [draft, setDraft] = useState("");
   const otherProfile = otherConversationProfile(
     conversation,
@@ -2398,8 +2521,7 @@ function PersonChatPopover({
   useEffect(() => {
     const onKey = (e) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = ""; };
+    return () => { document.removeEventListener("keydown", onKey); };
   }, [onClose]);
 
   return (
@@ -2449,6 +2571,12 @@ function PersonChatPopover({
           autoFocus
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}
           placeholder={`Write to ${firstName(otherProfile.fullName)}...`}
           rows="3"
         />
