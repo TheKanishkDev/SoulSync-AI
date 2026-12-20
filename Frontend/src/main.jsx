@@ -2360,24 +2360,64 @@ function SiteFooter() {
 }
 
 function SwipeDeck({ matches, total, me, requests, conversations, onOpenProfile, onReport, onPass, onLike, onOpenConversation, canUndo, onUndo, onRestart }) {
-  const [drag, setDrag] = useState({ x: 0, y: 0, active: false, flying: 0 });
-  const startRef = useRef(null);
+  // Drag lives in refs + direct DOM transform: React state here meant stale
+  // dx on pointer-up and a re-render per mousemove, so real mouse drags
+  // felt stuck / never crossed the threshold.
+  const [flying, setFlying] = useState(0);
+  const flyingRef = useRef(0);
+  const dragRef = useRef(null); // { pointerId, startX, startY, x, y, samples:[{t,x}] }
+  const cleanupRef = useRef(null);
+  const cardRef = useRef(null);
+  const likeStampRef = useRef(null);
+  const passStampRef = useRef(null);
   const top = matches[0] || null;
   const next = matches[1] || null;
   const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
+  const paintDrag = (x, y) => {
+    const card = cardRef.current;
+    if (card) {
+      const rot = Math.max(-14, Math.min(14, x / 14));
+      card.style.transform = `translate(${x}px, ${y}px) rotate(${rot}deg)`;
+    }
+    if (likeStampRef.current) likeStampRef.current.style.opacity = String(Math.max(0, Math.min(1, x / 80)));
+    if (passStampRef.current) passStampRef.current.style.opacity = String(Math.max(0, Math.min(1, -x / 80)));
+  };
+  const resetCard = (animate) => {
+    const card = cardRef.current;
+    if (card) {
+      card.classList.remove("dragging");
+      card.style.transition = animate ? "transform .38s cubic-bezier(.2,.9,.25,1.15)" : "none";
+      card.style.transform = "";
+    }
+    if (likeStampRef.current) likeStampRef.current.style.opacity = "0";
+    if (passStampRef.current) passStampRef.current.style.opacity = "0";
+  };
+  useEffect(() => () => { cleanupRef.current?.(); }, []);
+
   const fly = (dir) => {
-    if (!top || drag.flying) return;
+    if (!top || flyingRef.current) return;
     const id = top.profile.id;
     const request = requestBetween(requests, me.id, id);
     const conversation = conversationBetween(conversations, me.id, id);
-    if (reduced) { dir > 0 ? (conversation ? onOpenConversation?.(conversation) : request?.status === "PENDING" ? onPass(id) : onLike(id)) : onPass(id); return; }
-    setDrag({ x: dir * (window.innerWidth * 0.7 + 240), y: drag.y - 30, active: false, flying: dir });
-    window.setTimeout(() => {
-      setDrag({ x: 0, y: 0, active: false, flying: 0 });
+    const commit = () => {
       if (dir > 0) { if (conversation) onOpenConversation?.(conversation); else if (request?.status === "PENDING") onPass(id); else onLike(id); }
       else onPass(id);
-    }, 300);
+    };
+    if (reduced) { resetCard(false); commit(); return; }
+    flyingRef.current = dir; setFlying(dir);
+    const card = cardRef.current;
+    const y = (dragRef.current?.y || 0) - 30;
+    if (card) {
+      card.classList.remove("dragging");
+      card.style.transition = "transform .32s ease-in";
+      card.style.transform = `translate(${dir * (window.innerWidth * 0.7 + 240)}px, ${y}px) rotate(${dir * 16}deg)`;
+    }
+    window.setTimeout(() => {
+      flyingRef.current = 0; setFlying(0);
+      resetCard(false); // same DOM node becomes the next top card
+      commit();
+    }, 320);
   };
   const flyRef = useRef(fly); flyRef.current = fly;
   useEffect(() => {
@@ -2411,26 +2451,65 @@ function SwipeDeck({ matches, total, me, requests, conversations, onOpenProfile,
   const shared = sharedSignals(me, profile);
   const request = requestBetween(requests, me.id, profile.id);
   const conversation = conversationBetween(conversations, me.id, profile.id);
-  const rot = Math.max(-14, Math.min(14, drag.x / 14));
-  const likeOpacity = Math.max(0, Math.min(1, drag.x / 90));
-  const passOpacity = Math.max(0, Math.min(1, -drag.x / 90));
+  const onPointerDown = (e) => {
+    if (flyingRef.current || dragRef.current) return;
+    if (e.isPrimary === false) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    // Interactive elements inside the card keep their own clicks.
+    if (e.target.closest?.("button, a, input, select, textarea, [role='button']")) return;
+    e.preventDefault(); // no native image drag / text selection
+    const card = e.currentTarget;
+    dragRef.current = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, x: 0, y: 0, samples: [{ t: Date.now(), x: e.clientX }] };
+    card.classList.add("dragging");
+    card.style.transition = "none";
+    try { card.setPointerCapture?.(e.pointerId); } catch { /* window listeners below still track */ }
 
-  const onPointerDown = (e) => { if (drag.flying) return; startRef.current = { x: e.clientX, y: e.clientY, t: Date.now() }; e.currentTarget.setPointerCapture?.(e.pointerId); setDrag((d) => ({ ...d, active: true })); };
-  const onPointerMove = (e) => { if (!startRef.current || drag.flying) return; setDrag({ x: e.clientX - startRef.current.x, y: (e.clientY - startRef.current.y) * 0.35, active: true, flying: 0 }); };
-  const onPointerUp = () => { if (!startRef.current) return; const dx = drag.x; const dt = Math.max(1, Date.now() - startRef.current.t); const velocity = dx / dt; startRef.current = null;
-    if (dx > 105 || velocity > 0.65) fly(1); else if (dx < -105 || velocity < -0.65) fly(-1); else setDrag({ x: 0, y: 0, active: false, flying: 0 }); };
+    const onMove = (ev) => {
+      const d = dragRef.current;
+      if (!d || ev.pointerId !== d.pointerId) return;
+      ev.preventDefault();
+      d.x = ev.clientX - d.startX;
+      d.y = (ev.clientY - d.startY) * 0.35;
+      const now = Date.now();
+      d.samples.push({ t: now, x: ev.clientX });
+      while (d.samples.length > 2 && now - d.samples[0].t > 120) d.samples.shift();
+      paintDrag(d.x, d.y);
+    };
+    const onUp = (ev) => {
+      const d = dragRef.current;
+      if (!d || (ev.pointerId !== undefined && ev.pointerId !== d.pointerId)) return;
+      cleanupRef.current?.(); cleanupRef.current = null;
+      dragRef.current = null;
+      const dx = d.x;
+      const first = d.samples[0]; const last = d.samples[d.samples.length - 1];
+      const velocity = last && first && last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0;
+      if (dx > 80 || (dx > 24 && velocity > 0.45)) fly(1);
+      else if (dx < -80 || (dx < -24 && velocity < -0.45)) fly(-1);
+      else resetCard(true);
+    };
+    // Window-level tracking: drag keeps working even if the pointer
+    // leaves the card or pointer capture is unavailable/refused.
+    window.addEventListener("pointermove", onMove, { passive: false });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    cleanupRef.current = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+  };
 
   const renderCard = (match, isTop) => {
     const p = match.profile; const sh = sharedSignals(me, p);
     return (
       <article className={isTop ? "ss2-deck-card top" : "ss2-deck-card peek"} aria-hidden={!isTop}
-        style={isTop ? { transform: `translate(${drag.x}px, ${drag.y}px) rotate(${rot}deg)`, transition: drag.active ? "none" : "transform .38s cubic-bezier(.2,.9,.25,1.15)" } : undefined}
-        {...(isTop ? { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp } : {})}>
+        ref={isTop ? cardRef : undefined}
+        {...(isTop ? { onPointerDown, onDragStart: (e) => e.preventDefault() } : {})}>
         <div className="ss2-deck-photo">
           <img src={p.photo} alt={`${p.fullName} profile`} draggable="false" />
           <span className="ss2-deck-shade" aria-hidden="true" />
           <span className="score-chip">{match.overallScore}% compatible</span>
-          {isTop && <><span className="ss2-stamp like" style={{ opacity: likeOpacity }}>CONNECT</span><span className="ss2-stamp pass" style={{ opacity: passOpacity }}>PASS</span></>}
+          {isTop && <><span className="ss2-stamp like" ref={likeStampRef} style={{ opacity: 0 }}>CONNECT</span><span className="ss2-stamp pass" ref={passStampRef} style={{ opacity: 0 }}>PASS</span></>}
           <span className="ss2-deck-name">{p.fullName}, {p.age}<small>{p.profession} · {p.city}</small></span>
         </div>
         <div className="ss2-deck-body">
@@ -2446,11 +2525,11 @@ function SwipeDeck({ matches, total, me, requests, conversations, onOpenProfile,
   return (
     <div className="ss2-deck-wrap">
       <p className="ss2-deck-count" aria-live="polite">{matches.length} of {total} to discover</p>
-      <div className="ss2-deck">
+      <div className="ss2-deck" aria-busy={!!flying}>
         {next && renderCard(next, false)}
         {renderCard(top, true)}
       </div>
-      <div className="ss2-deck-actions">
+      <div className="ss2-deck-actions" onPointerDown={(e) => e.stopPropagation()}>
         <button type="button" className="ss2-deck-btn pass" onClick={() => fly(-1)} aria-label={`Pass on ${profile.fullName}`}><X size={26} /><span>Pass</span></button>
         <span className="ss2-deck-save"><ShortlistButton profileId={profile.id} label={false} /><span>Save</span></span>
         <button type="button" className="ss2-deck-btn small" onClick={() => onOpenProfile(profile.id)} aria-label={`Explore ${profile.fullName}`}><Compass size={20} /><span>Explore</span></button>

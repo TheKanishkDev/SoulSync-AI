@@ -1720,3 +1720,18 @@ html[data-theme="light"] .login-visual .ss2-network canvas{opacity:.34}
   .match-image-wrap .score-chip{top:1.15rem!important;right:1.9rem!important;max-width:calc(100% - 3.8rem)}
   .ss2-deck-photo .score-chip{top:1.9rem!important;max-width:calc(100% - 4rem)}
 }
+
+/* ===== Swipe deck drag reliability (sir: deck swipe nahi ho raha) =====
+   Whole top card is the drag surface: children never intercept the
+   pointer (buttons/links inside would still work via the JS guard),
+   peek card is inert, and touch drags are not stolen by scrolling. */
+.ss2-deck-card.peek{pointer-events:none}
+.ss2-deck-card.top{
+  cursor:grab!important;touch-action:none!important;
+  user-select:none!important;-webkit-user-select:none!important;
+  -webkit-touch-callout:none;will-change:transform}
+.ss2-deck-card.top.dragging{cursor:grabbing!important}
+.ss2-deck-card.top *{pointer-events:none!important}
+.ss2-deck-card.top button,.ss2-deck-card.top a{pointer-events:auto!important}
+.ss2-deck-card.top img{-webkit-user-drag:none;user-drag:none}
+.ss2-deck-actions{touch-action:auto}
