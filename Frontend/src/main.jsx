@@ -2567,6 +2567,15 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
     ...(m.topReasons || []),
   ]))].slice(0, 10);
   const ticker = tickerItems.length ? tickerItems : ["Emotional honesty", "Family first", "Growth together", "Shared values", "Real conversation"];
+  // Deck side stacks: ONLY profiles the user actually passed / liked
+  // (newest first). Both panels start empty — nobody is pre-filled;
+  // upcoming members stay behind the deck card, one behind one.
+  const resolveSwiped = (ids) => ids.map((id) =>
+    matches.find((m) => Number(m.profile.id) === Number(id))
+    || (() => { const found = allProfiles.find((x) => Number(x.id) === Number(id)); return found ? { profile: found, overallScore: 0 } : null; })(),
+  ).filter(Boolean).filter((m) => !blockedIds.some((id) => Number(id) === Number(m.profile.id)));
+  const likedProfiles = resolveSwiped(likedIds);
+  const passedProfiles = resolveSwiped(passedIds);
 
   return (
     <>
@@ -2628,7 +2637,8 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
         ) : displayMatches.length === 0 ? <EmptyState title="No one new to discover yet" message="SoulSync is still looking. Try widening your filters — your person may be one adjustment away." /> : null}
         {discoverMode === "deck" ? (
           <SwipeDeck matches={deckMatches} total={baseMatches.length} me={profile} requests={requests} conversations={conversations}
-            likedCount={likedIds.length} passedCount={passedIds.length} filtersActive={!!filteredIds}
+            likedCount={likedIds.length} passedCount={passedIds.length}
+            likedProfiles={likedProfiles} passedProfiles={passedProfiles} filtersActive={!!filteredIds}
             onGoLiked={() => onGoLiked?.("right")} onGoPassed={() => onGoPassed?.("left")}
             onOpenProfile={onOpenProfile} onReport={onReport} onPass={passProfile} onLike={likeProfile}
             onOpenConversation={onOpenConversation} canUndo={deckHistory.length > 0} onUndo={undoDeck} onRestart={restartDeck} />
@@ -2677,7 +2687,7 @@ function SiteFooter() {
   );
 }
 
-function SwipeDeck({ matches, total, me, requests, conversations, likedCount = 0, passedCount = 0, filtersActive = false, onGoLiked, onGoPassed, onOpenProfile, onReport, onPass, onLike, onOpenConversation, canUndo, onUndo, onRestart }) {
+function SwipeDeck({ matches, total, me, requests, conversations, likedCount = 0, passedCount = 0, likedProfiles = [], passedProfiles = [], filtersActive = false, onGoLiked, onGoPassed, onOpenProfile, onReport, onPass, onLike, onOpenConversation, canUndo, onUndo, onRestart }) {
   // Drag lives in refs + direct DOM transform: React state here meant stale
   // dx on pointer-up and a re-render per mousemove, so real mouse drags
   // felt stuck / never crossed the threshold.
@@ -2859,16 +2869,43 @@ function SwipeDeck({ matches, total, me, requests, conversations, likedCount = 0
     );
   };
 
-  const queue = matches.slice(1, 6);
   const seen = Math.max(0, total - matches.length);
   const progress = total ? Math.round(((seen + 1) / total) * 100) : 0;
+
+  // Side stack (visual only — clicking the panel opens the big genie
+  // popup): profiles the user passed/liked pile up here, newest in
+  // front. Empty list = clean empty panel, nothing pre-filled.
+  const renderSideStack = (list, side) => {
+    if (!list.length) return null;
+    const visible = list.slice(0, 5);
+    const fan = side === "left" ? -1 : 1;
+    return (
+      <div className={`ss2-deck-stack ss2-deck-stack--${side}`} aria-hidden="true">
+        {visible.map((m, i) => (
+          <span key={m.profile.id} className="ss2-deck-stack-card"
+            style={{
+              zIndex: visible.length - i,
+              transform: `translate(-50%, -50%) translate(${fan * i * 16}px, ${i * 14}px) rotate(${fan * (2 + i * 4)}deg) scale(${1 - i * 0.045})`,
+            }}>
+            <span className={`ss2-deck-stack-inner${i === 0 ? " is-newest" : ""}`}>
+              <img src={m.profile.photo} alt="" loading="lazy" decoding="async" draggable="false" />
+              <em>{m.profile.fullName}{m.overallScore ? ` · ${m.overallScore}%` : ""}</em>
+            </span>
+          </span>
+        ))}
+        {list.length > visible.length && (
+          <span className="ss2-deck-stack-more">+{list.length - visible.length}</span>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="ss2-deck-stage">
       <div className="ss2-deck-ambient" aria-hidden="true"><IntelligenceNetwork /></div>
-      <aside className="ss2-deck-visual ss2-deck-visual--left ss2-deck-visual--clickable"
+      <aside className={`ss2-deck-visual ss2-deck-visual--left ss2-deck-visual--clickable${passedProfiles.length ? "" : " is-empty"}`}
+        aria-label="Passed profiles"
         onClick={() => onGoPassed?.()} title="See everyone you passed">
-        <img className="ss2-deck-ambient-photo" src={profile.photo} alt="" aria-hidden="true" />
         <span className="ss2-deck-visual-glow" aria-hidden="true" />
         <button type="button" className="ss2-deck-hint ss2-deck-hint--pass"
           onClick={(e) => { e.stopPropagation(); onGoPassed?.(); }}
@@ -2877,6 +2914,7 @@ function SwipeDeck({ matches, total, me, requests, conversations, likedCount = 0
         </button>
         <span className="ss2-deck-float ss2-deck-float--a" aria-hidden="true" />
         <span className="ss2-deck-float ss2-deck-float--b" aria-hidden="true" />
+        {renderSideStack(passedProfiles, "left")}
         <button type="button" className="ss2-deck-passed-chip"
           onClick={(e) => { e.stopPropagation(); onGoPassed?.(); }}
           aria-label="Open passed profiles">
@@ -2907,24 +2945,18 @@ function SwipeDeck({ matches, total, me, requests, conversations, likedCount = 0
       {canUndo && <button type="button" className="ss2-deck-undo" onClick={onUndo}><RotateCcw size={14} /> Undo last swipe</button>}
       </div>
 
-      <aside className="ss2-deck-visual ss2-deck-visual--right ss2-deck-visual--clickable" aria-label="Up next"
+      <aside className={`ss2-deck-visual ss2-deck-visual--right ss2-deck-visual--clickable${likedProfiles.length ? "" : " is-empty"}`}
+        aria-label="Liked profiles"
         onClick={() => onGoLiked?.()} title="See everyone you liked">
-        <img className="ss2-deck-ambient-photo" src={profile.photo} alt="" aria-hidden="true" />
         <span className="ss2-deck-visual-glow" aria-hidden="true" />
         <button type="button" className="ss2-deck-hint ss2-deck-hint--like"
           onClick={(e) => { e.stopPropagation(); onGoLiked?.(); }}
           aria-label="Open liked profiles">
           <b>→</b> LIKE <Heart size={18} />
         </button>
-        <div className="ss2-deck-next-photos">
-          {queue.map((m, i) => (
-            <button key={m.profile.id} type="button" className={`ss2-deck-next-photo n${i}`}
-              onClick={(e) => { e.stopPropagation(); onOpenProfile(m.profile.id); }} aria-label={`Explore ${m.profile.fullName}`}>
-              <img src={m.profile.photo} alt="" loading="lazy" />
-              <em>{m.overallScore}%</em>
-            </button>
-          ))}
-        </div>
+        <span className="ss2-deck-float ss2-deck-float--a" aria-hidden="true" />
+        <span className="ss2-deck-float ss2-deck-float--b" aria-hidden="true" />
+        {renderSideStack(likedProfiles, "right")}
         <button type="button" className="ss2-deck-liked-chip" onClick={(e) => { e.stopPropagation(); onGoLiked?.(); }} aria-label="Open liked profiles">
           <Heart size={16} /> {likedCount}
         </button>

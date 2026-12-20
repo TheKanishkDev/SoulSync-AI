@@ -2519,3 +2519,68 @@ html[data-theme="light"] .report-panel{
 @media(prefers-reduced-motion:reduce){
   .soulsync-push-prompt,.soulsync-push-toast,.soulsync-install-prompt{
     animation:none!important}}
+
+/* ===== Deck sides start EMPTY (sir: PASS khali hai, LIKE bhi khali rakho —
+   members pehle se mat dalo; initially dono empty) =====
+   Up-next photo chips removed from the LIKE side and the blurred ambient
+   member photo removed from both sides: upcoming members stay behind the
+   deck card, one behind one. A panel only fills when the user actually
+   passes (left) or likes (right) someone — that profile lands on the
+   panel as a stacked arch photo, newest in front, fanning behind.
+   Clicking the panel still opens the big genie popup. Empty panel =
+   clean visual only: soft gradient, glow, stars, faint dashed arch slot,
+   PASS/LIKE hint, count chip, progress. No text, no theory. */
+.ss2-deck-visual--left{
+  background:linear-gradient(170deg,rgba(88,28,48,.55),rgba(24,14,24,.72) 58%,rgba(16,10,18,.85))}
+.ss2-deck-visual--right{
+  background:linear-gradient(190deg,rgba(20,64,52,.5),rgba(18,16,30,.72) 58%,rgba(13,11,20,.85))}
+html[data-theme="light"] .ss2-deck-visual--left{
+  background:linear-gradient(170deg,rgba(247,220,224,.9),rgba(250,238,232,.95) 60%,rgba(246,230,222,.98))}
+html[data-theme="light"] .ss2-deck-visual--right{
+  background:linear-gradient(190deg,rgba(216,240,228,.9),rgba(238,240,248,.95) 60%,rgba(232,230,246,.98))}
+/* empty slot: faint dashed arch where the first passed/liked card lands */
+.ss2-deck-visual.is-empty::before{
+  content:"";position:absolute;left:50%;top:47%;width:min(11rem,58%);aspect-ratio:3/4.05;
+  transform:translate(-50%,-50%) rotate(-2deg);
+  border:1.5px dashed rgba(255,240,230,.22);
+  border-radius:999px 999px 1.25rem 1.25rem;pointer-events:none}
+.ss2-deck-visual--right.is-empty::before{transform:translate(-50%,-50%) rotate(2deg)}
+html[data-theme="light"] .ss2-deck-visual.is-empty::before{border-color:rgba(120,80,80,.28)}
+.ss2-deck-visual .ss2-deck-hint{z-index:3}
+
+/* passed / liked stack — visual only, panel click opens the popup */
+.ss2-deck-stack{position:absolute;inset:4.8rem 0 5.6rem;z-index:1;pointer-events:none}
+.ss2-deck-stack--left{--land-x:9rem;--land-rot:9deg}
+.ss2-deck-stack--right{--land-x:-9rem;--land-rot:-9deg}
+.ss2-deck-stack-card{
+  position:absolute;left:50%;top:46%;width:min(11.5rem,60%);aspect-ratio:3/4.05;
+  transition:transform .5s cubic-bezier(.25,.8,.3,1)}
+.ss2-deck-stack-inner{
+  position:absolute;inset:0;display:block;overflow:hidden;
+  border:2px solid rgba(255,255,255,.4);
+  border-radius:999px 999px 1.25rem 1.25rem;
+  box-shadow:0 22px 44px rgba(0,0,0,.45);background:rgba(11,9,13,.6)}
+.ss2-deck-stack-inner.is-newest{animation:ss2StackLand .55s cubic-bezier(.25,.9,.3,1.08) both}
+@keyframes ss2StackLand{
+  0%{opacity:0;transform:translate(var(--land-x),-1.5rem) rotate(var(--land-rot)) scale(.82)}
+  60%{opacity:1}
+  100%{opacity:1;transform:translate(0,0) rotate(0deg) scale(1)}}
+.ss2-deck-stack-inner img{
+  width:100%;height:100%;display:block;object-fit:cover;object-position:center 16%;
+  filter:brightness(1.08) saturate(1.05)}
+.ss2-deck-stack-inner em{
+  position:absolute;left:50%;bottom:.55rem;transform:translateX(-50%);
+  max-width:88%;padding:.22rem .65rem;border-radius:99px;
+  background:rgba(11,9,13,.72);color:#ffe9c9;
+  font-style:normal;font-size:.74rem;font-weight:800;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.ss2-deck-stack-more{
+  position:absolute;left:50%;bottom:-.4rem;transform:translateX(-50%);
+  padding:.3rem .8rem;border-radius:99px;
+  border:1px solid rgba(255,233,201,.45);background:rgba(11,9,13,.55);
+  color:#ffe9c9;font-size:.8rem;font-weight:900}
+html[data-theme="light"] .ss2-deck-stack-inner{
+  border-color:rgba(255,255,255,.85);box-shadow:0 20px 40px rgba(120,92,60,.28)}
+@media(prefers-reduced-motion:reduce){
+  .ss2-deck-stack-card{transition:none}
+  .ss2-deck-stack-inner.is-newest{animation:none}}
