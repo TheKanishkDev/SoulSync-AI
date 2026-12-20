@@ -1,0 +1,176 @@
+/* SoulSync AI — PWA install prompt: wine glass, gold trim. */
+
+.soulsync-install-prompt {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: min(520px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 1px solid rgba(217, 179, 108, 0.45);
+  background:
+    linear-gradient(135deg, rgba(246, 223, 168, 0.1), rgba(217, 179, 108, 0) 45%),
+    rgba(26, 11, 16, 0.84);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  backdrop-filter: blur(18px) saturate(1.25);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(246, 223, 168, 0.22);
+  color: #fff8e6;
+  font-family: inherit;
+  animation: soulsync-install-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes soulsync-install-rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 18px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.soulsync-install-mark {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  border: 1px solid rgba(217, 179, 108, 0.55);
+  background: linear-gradient(150deg, rgba(110, 20, 40, 0.9), rgba(26, 11, 16, 0.95));
+  color: #f6dfa8;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.soulsync-install-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.soulsync-install-copy strong {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  color: #fffaf0;
+}
+
+.soulsync-install-copy span {
+  font-size: 13px;
+  line-height: 1.4;
+  color: rgba(233, 220, 194, 0.82);
+}
+
+.soulsync-install-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.soulsync-install-button {
+  appearance: none;
+  border: 1px solid rgba(246, 223, 168, 0.7);
+  border-radius: 999px;
+  padding: 9px 18px;
+  background: linear-gradient(160deg, #f6dfa8, #d9b36c 55%, #a87f35);
+  color: #241203;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: filter 0.2s ease, transform 0.2s ease;
+}
+
+.soulsync-install-button:hover {
+  filter: brightness(1.07);
+}
+
+.soulsync-install-button:active {
+  transform: scale(0.97);
+}
+
+.soulsync-install-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.soulsync-install-dismiss {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgba(217, 179, 108, 0.3);
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(233, 220, 194, 0.85);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease;
+}
+
+.soulsync-install-dismiss:hover {
+  border-color: rgba(217, 179, 108, 0.65);
+  color: #fff8e6;
+}
+
+.soulsync-install-button:focus-visible,
+.soulsync-install-dismiss:focus-visible {
+  outline: 2px solid #f6dfa8;
+  outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+  .soulsync-install-prompt {
+    gap: 11px;
+    padding: 12px 13px;
+    border-radius: 16px;
+  }
+
+  .soulsync-install-mark {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    font-size: 13px;
+  }
+
+  .soulsync-install-copy strong {
+    font-size: 14px;
+  }
+
+  .soulsync-install-copy span {
+    font-size: 12px;
+  }
+
+  .soulsync-install-button {
+    padding: 8px 14px;
+    font-size: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .soulsync-install-prompt {
+    animation: none;
+  }
+
+  .soulsync-install-button {
+    transition: none;
+  }
+}

@@ -17,6 +17,12 @@ import { createRoot } from "react-dom/client";
 import "./app.css";
 import "./cinematic.css";
 import EditProfileModal from "./EditProfileModal";
+import { VerificationBadges, ManagedByTag, PrivacyControls, ReportBlockMenu, getBlockedIds, ShortlistButton, recordRecentlyViewed, RecentlyViewed, WhoViewedMe, AdvancedFilters, NotificationCenter, CompatibilityReportDownload, BiodataGenerator, KundliMatch } from "./features";
+import { ErrorBoundary, SkeletonCards, EmptyState, trackEvent, AnalyticsPanel } from "./polish.jsx";
+import InstallPrompt from "./InstallPrompt";
+import { registerServiceWorker } from "./pwa";
+import NotificationPrompt, { NotificationToast } from "./NotificationPrompt";
+import { syncPushSubscription, showLocalNotification } from "./push";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ?? "https://soulsync-ai-8hyt.onrender.com/api";
@@ -425,6 +431,7 @@ function App() {
   const [personMessages, setPersonMessages] = useState([]);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(Boolean(restoredProfileId && initialRoute.modal === "my-profile"));
   const [selectedImage, setSelectedImage] = useState(null);
+  const [toast, setToast] = useState(null);
   const knownIncomingRequestIds = useRef(new Set());
   const didLoadRequests = useRef(false);
   const loggedInProfileIdRef = useRef(restoredProfileId);
@@ -526,6 +533,7 @@ function App() {
     if (!loggedInProfileId) {
       return undefined;
     }
+    syncPushSubscription(loggedInProfileId, API_BASE_URL);
     fetchRequests(loggedInProfileId);
     fetchConversations(loggedInProfileId);
     const intervalId = window.setInterval(() => {
@@ -546,6 +554,9 @@ function App() {
       const nextMessage = JSON.parse(event.data);
       if (nextMessage.senderProfileId !== Number(loggedInProfileId)) {
         playNotificationTone("message");
+        setToast({ title: "New message", body: "You have a new chat message." });
+        if (document.hidden) showLocalNotification("New message", "You have a new chat message on SoulSync.", "/#/matches");
+        window.setTimeout(() => setToast(null), 6000);
       }
       setPersonMessages((currentMessages) =>
         upsertChatMessage(currentMessages, nextMessage),
@@ -796,6 +807,8 @@ if (selectedImage) {
   }
 
   function openProfile(profileId) {
+    recordRecentlyViewed(profileId);
+    trackEvent("profile_viewed");
     // Opening a profile shows ONLY the profile. The AI advisor opens
     // solely on an explicit manual click (Chat with AI advisor / nav).
     window.history.pushState({ soulsync: true }, "", `#/profile/${Number(profileId)}`);
@@ -1060,6 +1073,9 @@ if (selectedImage) {
 
     if (didLoadRequests.current && hasNewRequest) {
       playNotificationTone("request");
+      setToast({ title: "New interest received 💛", body: "Someone sent you an interest request." });
+      if (document.hidden) showLocalNotification("New interest received 💛", "Someone sent you an interest request.", "/#/matches/requests");
+      window.setTimeout(() => setToast(null), 6000);
     }
 
     knownIncomingRequestIds.current = new Set(incomingRequestIds);
@@ -1160,6 +1176,10 @@ if (selectedImage) {
         <Dashboard
           profile={loggedInProfile}
           matches={visibleMatches}
+          allProfiles={profiles}
+          requests={interestRequests}
+          conversations={conversations}
+          onOpenRequests={() => setIsRequestCenterOpen(true)}
           status={status}
           onOpenProfile={openProfile}
           onReport={(matchId) => {
@@ -1183,6 +1203,8 @@ if (selectedImage) {
           onSendMessage={sendPersonMessage}
         />
       )}
+      <NotificationPrompt profileId={loggedInProfileId} apiBase={API_BASE_URL} />
+      <NotificationToast toast={toast} onDismiss={() => setToast(null)} />
       <EditProfileModal
         isOpen={isProfileModalOpen}
         profile={loggedInProfile}
@@ -1241,6 +1263,7 @@ function LoginScreen({ onLogin, onSignup, status, error, isLoading }) {
     password: "",
   });
   const [selectedImage, setSelectedImage] = useState(null);
+  const [toast, setToast] = useState(null);
   const [signupData, setSignupData] = useState({
     email: "",
     phone: "",
@@ -1816,7 +1839,11 @@ function TopNav({
 }
 
 
-function Dashboard({ profile, matches, status, onOpenProfile, onReport, onLogout }) {
+function Dashboard({ profile, matches, allProfiles = [], requests = [], conversations = [], onOpenRequests, status, onOpenProfile, onReport, onLogout }) {
+  const [filteredIds, setFilteredIds] = useState(null);
+  const blockedIds = getBlockedIds();
+  const sourceProfiles = matches.map((m) => m.profile);
+  const displayMatches = matches.filter((m) => !blockedIds.some((id) => Number(id) === Number(m.profile.id)) && (!filteredIds || filteredIds.some((id) => Number(id) === Number(m.profile.id))));
   const bestScore = matches[0]?.overallScore ?? 0;
 
   return (
@@ -1830,7 +1857,7 @@ function Dashboard({ profile, matches, status, onOpenProfile, onReport, onLogout
           </h1>
           <p className="intro-text">{status}</p>
           <div className="hero-stats">
-            <Metric number={matches.length} label="recommended profiles" />
+            <Metric number={displayMatches.length} label="recommended profiles" />
             <Metric number={`${bestScore}%`} label="strongest score today" />
             <Metric number="6" label="pre-marriage questions in each report" />
           </div>
@@ -1847,6 +1874,15 @@ function Dashboard({ profile, matches, status, onOpenProfile, onReport, onLogout
         </div>
       </div>
 
+      <section className="feat-dashboard-tools">
+        <NotificationCenter requests={requests} conversations={conversations} currentProfileId={profile.id} onOpenRequests={onOpenRequests} />
+        <AdvancedFilters key={sourceProfiles.length} profiles={sourceProfiles} onFiltered={(list) => setFilteredIds(list.map((x) => x.id))} />
+        <RecentlyViewed profiles={allProfiles} onOpenProfile={onOpenProfile} />
+        <WhoViewedMe profiles={sourceProfiles} onOpenProfile={onOpenProfile} />
+        <PrivacyControls profile={profile} />
+        <BiodataGenerator profile={profile} />
+        <AnalyticsPanel />
+      </section>
       <section className="match-section" id="matches">
         <div className="section-heading">
           <p className="eyebrow">Recommended matches</p>
@@ -1854,8 +1890,9 @@ function Dashboard({ profile, matches, status, onOpenProfile, onReport, onLogout
             Ranked for your city, lifestyle, family plan and long-term goals.
           </h3>
         </div>
+        {status && status.toLowerCase().includes("connecting") && displayMatches.length === 0 ? <SkeletonCards count={6} /> : displayMatches.length === 0 ? <EmptyState title="No matches found" message="Try widening your filters — your person may be one adjustment away." /> : null}
         <div className="match-grid">
-          {matches.map((match) => (
+          {displayMatches.map((match) => (
             <MatchCard
               match={match}
               key={match.profile.id}
@@ -1892,6 +1929,9 @@ function MatchCard({ match, onOpenProfile, onReport }) {
           </div>
           <b className="score-pill">{match.overallScore}%</b>
         </div>
+        <VerificationBadges profile={profile} compact />
+        <ManagedByTag profile={profile} />
+        <ShortlistButton profileId={profile.id} />
         <p>{profile.about}</p>
         <ul className="reason-list">
           {match.topReasons.map((reason) => (
@@ -1987,6 +2027,10 @@ function ProfileDetail({
               onSendInterest={onSendInterest}
               onOpenConversation={onOpenConversation}
             />
+            <VerificationBadges profile={profile} />
+            <ManagedByTag profile={profile} />
+            <ShortlistButton profileId={profile.id} />
+            <ReportBlockMenu profile={profile} onBlock={onBack} />
           </div>
         </div>
       </section>
@@ -2020,6 +2064,11 @@ function ProfileDetail({
         />
       )}
 
+      <section className="feat-detail-extras">
+        <KundliMatch user={loggedInProfile} match={profile} />
+        <CompatibilityReportDownload user={loggedInProfile} match={profile} report={report} />
+        <BiodataGenerator profile={profile} />
+      </section>
       {report && <ReportDialog report={report} />}
     </>
   );
@@ -2817,6 +2866,10 @@ function firstName(fullName) {
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+      <InstallPrompt />
+    </ErrorBoundary>
   </StrictMode>,
 );
+registerServiceWorker();

@@ -1,0 +1,207 @@
+/* SoulSync AI — Web Push prompt + toast: wine glass, gold trim.
+   Sits at the top so it never collides with the bottom install prompt. */
+
+.soulsync-push-prompt,
+.soulsync-push-toast {
+  position: fixed;
+  left: 50%;
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  transform: translateX(-50%);
+  z-index: 2100;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: min(540px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 1px solid rgba(217, 179, 108, 0.5);
+  background:
+    linear-gradient(135deg, rgba(246, 223, 168, 0.12), rgba(217, 179, 108, 0) 45%),
+    rgba(26, 11, 16, 0.86);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  backdrop-filter: blur(18px) saturate(1.25);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(246, 223, 168, 0.22);
+  color: #fff8e6;
+  font-family: inherit;
+  animation: soulsync-push-drop 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.soulsync-push-toast {
+  z-index: 2200;
+  padding: 10px 12px;
+}
+
+@keyframes soulsync-push-drop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -18px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.soulsync-push-mark {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  border: 1px solid rgba(217, 179, 108, 0.55);
+  background: linear-gradient(150deg, rgba(110, 20, 40, 0.9), rgba(26, 11, 16, 0.95));
+  color: #f6dfa8;
+  font-size: 18px;
+}
+
+.soulsync-push-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+
+.soulsync-push-copy strong {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  color: #fffaf0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.soulsync-push-copy span {
+  font-size: 13px;
+  line-height: 1.4;
+  color: rgba(233, 220, 194, 0.85);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.soulsync-push-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.soulsync-push-button {
+  appearance: none;
+  border: 1px solid rgba(246, 223, 168, 0.7);
+  border-radius: 999px;
+  padding: 9px 18px;
+  background: linear-gradient(160deg, #f6dfa8, #d9b36c 55%, #a87f35);
+  color: #241203;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: filter 0.2s ease, transform 0.2s ease;
+}
+
+.soulsync-push-button:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+
+.soulsync-push-button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.soulsync-push-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.soulsync-push-dismiss {
+  appearance: none;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgba(217, 179, 108, 0.3);
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(233, 220, 194, 0.85);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease;
+}
+
+.soulsync-push-dismiss:hover:not(:disabled) {
+  border-color: rgba(217, 179, 108, 0.65);
+  color: #fff8e6;
+}
+
+.soulsync-push-toast-main {
+  appearance: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.soulsync-push-button:focus-visible,
+.soulsync-push-dismiss:focus-visible,
+.soulsync-push-toast-main:focus-visible {
+  outline: 2px solid #f6dfa8;
+  outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+  .soulsync-push-prompt,
+  .soulsync-push-toast {
+    gap: 11px;
+    padding: 12px 13px;
+    border-radius: 16px;
+  }
+
+  .soulsync-push-mark {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+  }
+
+  .soulsync-push-copy strong {
+    font-size: 14px;
+  }
+
+  .soulsync-push-copy span {
+    font-size: 12px;
+  }
+
+  .soulsync-push-button {
+    padding: 8px 14px;
+    font-size: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .soulsync-push-prompt,
+  .soulsync-push-toast {
+    animation: none;
+  }
+
+  .soulsync-push-button {
+    transition: none;
+  }
+}
