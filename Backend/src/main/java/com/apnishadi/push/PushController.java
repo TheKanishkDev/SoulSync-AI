@@ -83,17 +83,26 @@ public class PushController {
 		return ResponseEntity.noContent().build();
 	}
 
+	/** Browsers emit base64url without padding; normalise defensively so the
+	 *  web-push library's URL decoder always gets clean keys. */
+	private static String normalizeKey(String key) {
+		return key == null ? "" : key.trim().replaceAll("\\s+", "")
+				.replace('+', '-').replace('/', '_');
+	}
+
 	private PushSubscription upsert(PushSubscriptionRequest command, String endpoint) {
 		PushSubscription subscription = subscriptionRepository
 				.findByEndpointHash(PushSubscription.endpointHash(endpoint))
 				.orElseGet(PushSubscription::new);
 		subscription.setProfileId(command.profileId());
 		subscription.setEndpoint(endpoint);
-		subscription.setP256dh(command.subscription().keys().p256dh().trim());
-		subscription.setAuth(command.subscription().keys().auth().trim());
+		subscription.setP256dh(normalizeKey(command.subscription().keys().p256dh()));
+		subscription.setAuth(normalizeKey(command.subscription().keys().auth()));
 		PushSubscription saved = subscriptionRepository.save(subscription);
 		pushService.invalidateSubscriptionCache(saved.getProfileId());
-		log.info("Web Push subscription saved: id={} profileId={}", saved.getId(), saved.getProfileId());
+		log.info("Web Push subscription saved: id={} profileId={} p256dhLen={} authLen={}",
+				saved.getId(), saved.getProfileId(),
+				saved.getP256dh().length(), saved.getAuth().length());
 		return saved;
 	}
 }

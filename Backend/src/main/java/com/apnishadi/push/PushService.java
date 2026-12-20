@@ -2,6 +2,7 @@ package com.apnishadi.push;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
+import nl.martijndwars.webpush.Encoding;
 import nl.martijndwars.webpush.Notification;
 import nl.martijndwars.webpush.Urgency;
 import org.apache.http.HttpResponse;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.nio.charset.StandardCharsets;
 import java.security.Security;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -172,7 +174,7 @@ public class PushService {
 			return result;
 		}
 		return sendNow(profileId, "SoulSync AI 💛",
-				"Test notification — phone alerts are working, even when the app is closed.",
+				"Test notification — chat alerts will show the sender name and message here.",
 				"/#/matches");
 	}
 
@@ -223,8 +225,9 @@ public class PushService {
 			}
 		}
 		long elapsedMs = (System.nanoTime() - dispatchStart) / 1_000_000;
-		log.info("Web Push dispatch profile={} subscriptions={} sent={} failed={} ttl={}s elapsedMs={}",
-				profileId, subscriptions.size(), sent, failed, ttlSeconds, elapsedMs);
+		log.info("Web Push dispatch profile={} subscriptions={} sent={} failed={} ttl={}s payloadBytes={} elapsedMs={}",
+				profileId, subscriptions.size(), sent, failed, ttlSeconds,
+					payload.getBytes(StandardCharsets.UTF_8).length, elapsedMs);
 		stats.put("subscriptions", subscriptions.size());
 		stats.put("sent", sent);
 		stats.put("failed", failed);
@@ -240,14 +243,22 @@ public class PushService {
 					.endpoint(stored.getEndpoint())
 					.userPublicKey(stored.getP256dh())
 					.userAuth(stored.getAuth())
-					.payload(payload)
+					.payload(payload.getBytes(StandardCharsets.UTF_8))
 					.urgency(Urgency.HIGH)
 					.ttl(ttlSeconds)
 					.topic(topic)
 					.build();
-			HttpResponse response = webPush.send(notification);
+			HttpResponse response = webPush.send(notification, Encoding.AES128GCM);
 			int status = response.getStatusLine().getStatusCode();
-			EntityUtils.consumeQuietly(response.getEntity());
+			String responseBody = "";
+			try {
+				if (response.getEntity() != null) {
+					responseBody = EntityUtils.toString(response.getEntity(), StandardCharsets.UTF_8);
+				}
+			} catch (Exception ignored) {
+				// Diagnostics only.
+			}
+			if (responseBody.length() > 300) responseBody = responseBody.substring(0, 300);
 			long elapsedMs = (System.nanoTime() - start) / 1_000_000;
 			if (status == 404 || status == 410) {
 				subscriptionRepository.delete(stored);
@@ -261,7 +272,7 @@ public class PushService {
 						profileId, stored.getId(), status, elapsedMs);
 				return true;
 			}
-			log.warn("Web Push to profile {} returned HTTP {} in {}ms.", profileId, status, elapsedMs);
+			log.warn("Web Push to profile {} returned HTTP {} in {}ms: {}", profileId, status, elapsedMs, responseBody);
 			return false;
 		} catch (Exception e) {
 			log.warn("Web Push to subscription {} (profile {}) failed in {}ms: {}",
