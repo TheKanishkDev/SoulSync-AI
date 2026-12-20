@@ -384,7 +384,7 @@ export function clearRecentlyViewed() {
 function PersonCard({ profile, sub, onOpenProfile }) {
   const photo = profilePhoto(profile);
   return (
-    <button type="button" className="feat-person" onClick={() => onOpenProfile?.(profile)}
+    <button type="button" className="feat-person" onClick={() => onOpenProfile?.(profile.id)}
       aria-label={`Open ${profile.fullName || "profile"}`}>
       {photo ? <img src={photo} alt="" loading="lazy" /> : <img alt="" />}
       <span className="feat-person-body">
@@ -431,30 +431,70 @@ export function RecentlyViewed({ profiles = [], onOpenProfile, limit = 8 }) {
   );
 }
 
-/** Demo/local only: there is no view-tracking backend yet, and the UI says so. */
-export function WhoViewedMe({ profiles = [], onOpenProfile, limit = 4 }) {
-  const viewers = useMemo(() => {
-    const day = new Date().toISOString().slice(0, 10);
-    return [...profiles]
-      .sort((a, b) => hashString(`${day}:${a.id}`) - hashString(`${day}:${b.id}`))
-      .slice(0, limit)
-      .map((p, i) => ({ profile: p, when: ["2 hours ago", "5 hours ago", "Yesterday", "2 days ago"][i % 4] }));
-  }, [profiles, limit]);
+function relativeTime(iso) {
+  const then = new Date(iso).getTime();
+  if (!Number.isFinite(then)) return "";
+  const mins = Math.max(0, Math.round((Date.now() - then) / 60000));
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  const days = Math.round(hours / 24);
+  if (days === 1) return "Yesterday";
+  if (days < 30) return `${days} days ago`;
+  return new Date(iso).toLocaleDateString();
+}
+
+/** Real tracking: GET /api/profile-views/{profileId}, newest first. Tap opens the viewer. */
+export function WhoViewedMe({ profileId, apiBase, profiles = [], onOpenProfile, limit = 8 }) {
+  const [state, setState] = useState({ status: "loading", viewers: [] });
+  const load = useCallback(async () => {
+    if (!profileId || !apiBase) { setState({ status: "ready", viewers: [] }); return; }
+    try {
+      const res = await fetch(`${apiBase}/profile-views/${Number(profileId)}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setState({ status: "ready", viewers: Array.isArray(data) ? data : [] });
+    } catch {
+      setState((s) => ({ status: "error", viewers: s.viewers }));
+    }
+  }, [profileId, apiBase]);
+  useEffect(() => {
+    load();
+    const onFocus = () => { if (!document.hidden) load(); };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
+  }, [load]);
+  const viewers = state.viewers.slice(0, limit).map(({ viewer, viewedAt }) => {
+    // Prefer the full local profile (photo decoration etc.) when we have it.
+    const full = profiles.find((p) => sameId(p.id, viewer?.id));
+    return { profile: full || viewer, viewedAt };
+  }).filter(({ profile }) => profile?.id != null);
   return (
     <section className="feat-card" aria-label="Who viewed your profile">
       <p className="feat-eyebrow"><Eye size={12} /> Who viewed me</p>
       <h3>Curious eyes, recently.</h3>
-      {viewers.length === 0 ? (
-        <div className="feat-empty">No viewers to show yet.</div>
+      {state.status === "loading" ? (
+        <div className="feat-empty">Loading profile views…</div>
+      ) : state.status === "error" && viewers.length === 0 ? (
+        <div className="feat-empty">
+          Profile views load nahi ho paye.{" "}
+          <button type="button" className="feat-btn feat-btn-ghost" onClick={load}>Retry</button>
+        </div>
+      ) : viewers.length === 0 ? (
+        <div className="feat-empty">No profile views yet — jab koi aapki profile dekhega, yahan dikhega.</div>
       ) : (
         <div className="feat-people">
-          {viewers.map(({ profile: p, when }) => (
+          {viewers.map(({ profile: p, viewedAt }) => (
             <PersonCard key={p.id} profile={p} onOpenProfile={onOpenProfile}
-              sub={`${[p.age && `${p.age} yrs`, p.city].filter(Boolean).join(" · ")} · ${when}`} />
+              sub={`${[p.age && `${p.age} yrs`, p.city].filter(Boolean).join(" · ")} · ${relativeTime(viewedAt)}`} />
           ))}
         </div>
       )}
-      <span className="feat-demo-note"><Eye size={12} /> Demo preview — real profile-view tracking is not connected yet</span>
     </section>
   );
 }

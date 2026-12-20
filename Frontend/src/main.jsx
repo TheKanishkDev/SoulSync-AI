@@ -823,6 +823,17 @@ if (selectedImage) {
   function openProfile(profileId) {
     recordRecentlyViewed(profileId);
     trackEvent("profile_viewed");
+    // Real "Who viewed me" tracking — fire-and-forget, never blocks opening.
+    const viewerId = Number(loggedInProfileIdRef.current);
+    const viewedId = Number(profileId);
+    if (viewerId && viewedId && viewerId !== viewedId) {
+      fetch(`${API_BASE_URL}/profile-views`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ viewerId, viewedId }),
+        keepalive: true,
+      }).catch(() => {});
+    }
     // Opening a profile shows ONLY the profile. The AI advisor opens
     // solely on an explicit manual click (Chat with AI advisor / nav).
     window.history.pushState({ soulsync: true }, "", `#/profile/${Number(profileId)}`);
@@ -1894,7 +1905,7 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
         <NotificationCenter requests={requests} conversations={conversations} currentProfileId={profile.id} onOpenRequests={onOpenRequests} apiBase={API_BASE_URL} />
         <AdvancedFilters key={sourceProfiles.length} profiles={sourceProfiles} onFiltered={(list) => setFilteredIds(list.map((x) => x.id))} />
         <RecentlyViewed profiles={allProfiles} onOpenProfile={onOpenProfile} />
-        <WhoViewedMe profiles={sourceProfiles} onOpenProfile={onOpenProfile} />
+        <WhoViewedMe profileId={profile.id} apiBase={API_BASE_URL} profiles={allProfiles} onOpenProfile={onOpenProfile} />
         <PrivacyControls profile={profile} />
         <BiodataGenerator profile={profile} />
         <AnalyticsPanel />
