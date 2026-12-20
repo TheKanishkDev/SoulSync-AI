@@ -1330,3 +1330,46 @@ export function ThoughtCard({ text, label, className = "" }) {
     </article>
   );
 }
+
+/* ------------------------- alive dashboard bits ---------------------- */
+
+/** Animated count-up number. Reduced-motion: shows final value instantly. */
+export function CountUp({ value, suffix = "", duration = 1100, className = "" }) {
+  const target = Number(value) || 0;
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      setShown(target); return undefined;
+    }
+    let raf = 0; const start = performance.now();
+    const tick = (now) => {
+      const t = Math.min(1, (now - start) / duration);
+      setShown(Math.round(target * (1 - Math.pow(1 - t, 3))));
+      if (t < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, duration]);
+  return <span className={className}>{shown}{suffix}</span>;
+}
+
+/** Circular compatibility ring with animated stroke. */
+export function ScoreRing({ score = 0, size = 76 }) {
+  const pct = Math.max(0, Math.min(100, Number(score) || 0));
+  const r = 32; const c = 2 * Math.PI * r;
+  const [on, setOn] = useState(false);
+  useEffect(() => { const id = requestAnimationFrame(() => setOn(true)); return () => cancelAnimationFrame(id); }, [pct]);
+  return (
+    <span className="ss2-score-ring" style={{ width: size, height: size }} role="img" aria-label={`${pct}% compatible`}>
+      <svg viewBox="0 0 76 76" width={size} height={size} aria-hidden="true">
+        <defs><linearGradient id="ss2-ring-grad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#efcda9" /><stop offset="55%" stopColor="#d3a0aa" /><stop offset="100%" stopColor="#8f7cc0" />
+        </linearGradient></defs>
+        <circle cx="38" cy="38" r={r} className="ss2-score-ring-track" />
+        <circle cx="38" cy="38" r={r} className="ss2-score-ring-fill" stroke="url(#ss2-ring-grad)"
+          strokeDasharray={c} strokeDashoffset={on ? c * (1 - pct / 100) : c} />
+      </svg>
+      <strong><CountUp value={pct} suffix="%" /></strong>
+    </span>
+  );
+}

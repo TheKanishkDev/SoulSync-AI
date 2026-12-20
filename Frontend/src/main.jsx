@@ -44,6 +44,8 @@ import {
   initTheme,
   greetingFor,
   ThoughtCard,
+  CountUp,
+  ScoreRing,
 } from "./soulsync2.jsx";
 import { useScrollLock } from "./scrollLock";
 import "./scroll-lock.css"; // last: modal scroll containment wins ties
@@ -786,7 +788,7 @@ function App() {
       }
       const auth = await response.json();
       await enterSession(auth.profile);
-      setStatus("Logged in with backend account");
+      setStatus("Welcome back — your world is ready.");
     } catch {
       const demoProfile = demoLogin(credentials);
       if (!demoProfile) {
@@ -2174,38 +2176,103 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
   const thoughtText = bestMatch
     ? `${firstName(bestMatch.profile.fullName)} is at ${bestMatch.overallScore}% alignment with you today. ${matchInsight(profile, bestMatch.profile, bestMatch)}`
     : "Your person is not a profile to scroll past. When SoulSync finds someone who truly fits your world, they will appear here first.";
+  const spotlightPool = displayMatches.slice(0, 4);
+  const [spotIndex, setSpotIndex] = useState(0);
+  const [spotPaused, setSpotPaused] = useState(false);
+  useEffect(() => {
+    if (spotPaused || spotlightPool.length < 2) return undefined;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return undefined;
+    const id = setInterval(() => setSpotIndex((i) => (i + 1) % spotlightPool.length), 6000);
+    return () => clearInterval(id);
+  }, [spotPaused, spotlightPool.length]);
+  const spotlight = spotlightPool[spotIndex % Math.max(1, spotlightPool.length)] || bestMatch;
+  const spotProfile = spotlight?.profile;
+  const spotShared = spotProfile ? sharedSignals(profile, spotProfile) : { chips: [] };
+  const spotRequest = spotProfile ? requestBetween(requests, profile.id, spotProfile.id) : null;
+  const spotConversation = spotProfile ? conversationBetween(conversations, profile.id, spotProfile.id) : null;
+  const tickerItems = [...new Set(displayMatches.flatMap((m) => [
+    ...sharedSignals(profile, m.profile).chips.map((c) => c.label),
+    ...(m.topReasons || []),
+  ]))].slice(0, 10);
+  const ticker = tickerItems.length ? tickerItems : ["Emotional honesty", "Family first", "Growth together", "Shared values", "Real conversation"];
 
   return (
     <>
-      <section className="dashboard-hero">
-        <div>
-          <p className="eyebrow">Your SoulSync today</p>
-          <h1>{greeting}.</h1>
-          <p className="intro-text">{status}</p>
-          <div className="hero-stats">
-            <Metric number={worthExploring} label="connections worth exploring" />
-            <Metric number={`${bestScore}%`} label="strongest alignment today" />
-            <Metric number="6" label="pre-marriage questions in each report" />
-          </div>
-        </div>
-      </section>
-
-      <section className="ss2-today-strip" id="today" aria-label="Your SoulSync today">
-        <div className="ss2-today-strip-head">
-          <div>
-            <InsightLabel>YOUR SOULSYNC TODAY</InsightLabel>
-            <h2>{greeting}.</h2>
-            <p className="ss2-today-strip-sub">
-              <span className="ss2-today-count">
-                {worthExploring} connection{worthExploring === 1 ? "" : "s"} worth exploring
-              </span>{" "}
-              — ranked by who you are, not just your biodata.
+      <section className="dashboard-hero ss2-alive-hero" id="today" aria-label="Your SoulSync today">
+        <div className="ss2-alive-glow" aria-hidden="true" />
+        <div className="ss2-alive-network" aria-hidden="true"><IntelligenceNetwork /></div>
+        <div className="ss2-alive-grid">
+          <div className="ss2-alive-copy">
+            <p className="eyebrow ss2-rise" style={{ "--d": "0ms" }}><span className="ss2-live-dot" /> Your SoulSync today</p>
+            <h1 className="ss2-rise" style={{ "--d": "90ms" }}>{greeting}.</h1>
+            <p className="intro-text ss2-rise" style={{ "--d": "180ms" }}>
+              <strong>{worthExploring} connection{worthExploring === 1 ? "" : "s"} worth exploring</strong> — ranked by who you are, not just your biodata.
             </p>
+            <div className="hero-stats ss2-alive-stats ss2-rise" style={{ "--d": "270ms" }}>
+              <div className="metric ss2-alive-stat"><span className="ss2-stat-icon rose"><Heart size={18} /></span><strong><CountUp value={worthExploring} /></strong><span>connections worth exploring</span></div>
+              <div className="metric ss2-alive-stat"><span className="ss2-stat-icon violet"><Sparkles size={18} /></span><strong><CountUp value={bestScore} suffix="%" /></strong><span>strongest alignment today</span></div>
+              <div className="metric ss2-alive-stat"><span className="ss2-stat-icon peach"><MessageCircle size={18} /></span><strong><CountUp value={6} /></strong><span>pre-marriage questions in each report</span></div>
+            </div>
+            <div className="ss2-rise" style={{ "--d": "360ms" }}><ThoughtCard text={thoughtText} /></div>
+          </div>
+
+          {spotProfile ? (
+            <article className="ss2-spotlight ss2-rise" style={{ "--d": "220ms" }}
+              onMouseEnter={() => setSpotPaused(true)} onMouseLeave={() => setSpotPaused(false)}
+              aria-label={`Featured match ${spotProfile.fullName}`}>
+              <button type="button" className="ss2-spotlight-photo" onClick={() => onOpenProfile(spotProfile.id)}
+                aria-label={`Explore ${spotProfile.fullName}'s profile`}>
+                <img key={spotProfile.id} src={spotProfile.photo} alt={`${spotProfile.fullName} profile`} />
+                <span className="ss2-spotlight-shade" aria-hidden="true" />
+                <span className="ss2-spotlight-tag"><Sparkles size={13} /> SoulSync spotlight</span>
+                <span className="ss2-spotlight-name">{spotProfile.fullName}, {spotProfile.age}
+                  <small>{spotProfile.profession} · {spotProfile.city}</small></span>
+              </button>
+              <div className="ss2-spotlight-body" key={`body-${spotProfile.id}`}>
+                <ScoreRing score={spotlight.overallScore} />
+                <div className="ss2-spotlight-insight">
+                  <InsightLabel />
+                  <p>{matchInsight(profile, spotProfile, spotlight)}</p>
+                  {spotShared.chips.length > 0 && (
+                    <div className="ss2-card-chips">{spotShared.chips.slice(0, 3).map((chip) => (
+                      <span key={chip.label} className={chip.kind === "values" ? "ss2-card-chip ss2-card-chip--values" : "ss2-card-chip"}>{chip.label}</span>
+                    ))}</div>
+                  )}
+                </div>
+              </div>
+              <div className="ss2-spotlight-actions">
+                {spotConversation ? (
+                  <button type="button" className="primary-button" onClick={() => onOpenConversation?.(spotConversation)}>Chat now</button>
+                ) : spotRequest?.status === "PENDING" ? (
+                  <button type="button" className="primary-button" disabled>Interest sent ✓</button>
+                ) : (
+                  <button type="button" className="primary-button" onClick={() => onSendInterest?.(spotProfile.id)} aria-label={`Connect with ${spotProfile.fullName}`}><Heart size={16} /> Connect</button>
+                )}
+                <button type="button" className="secondary-button" onClick={() => onOpenProfile(spotProfile.id)}>Explore</button>
+                {spotlightPool.length > 1 && (
+                  <span className="ss2-spot-dots" role="tablist" aria-label="Featured matches">
+                    {spotlightPool.map((m, i) => (
+                      <button key={m.profile.id} type="button" role="tab" aria-selected={i === spotIndex % spotlightPool.length}
+                        aria-label={`Show ${m.profile.fullName}`} className={i === spotIndex % spotlightPool.length ? "on" : ""}
+                        onClick={() => setSpotIndex(i)} />
+                    ))}
+                  </span>
+                )}
+              </div>
+            </article>
+          ) : (
+            <article className="ss2-spotlight ss2-spotlight-empty ss2-rise" style={{ "--d": "220ms" }}>
+              <Sparkles size={28} /><h2>Your spotlight is warming up.</h2>
+              <p>SoulSync is understanding who fits your world — your strongest match will shine here.</p>
+            </article>
+          )}
+        </div>
+        <div className="ss2-ticker" aria-hidden="true">
+          <div className="ss2-ticker-track">
+            {[...ticker, ...ticker].map((item, i) => <span key={i}><Heart size={11} /> {item}</span>)}
           </div>
         </div>
-        <ThoughtCard text={thoughtText} />
       </section>
-
 
       <section className="feat-dashboard-tools" id="dashboard-tools">
         <AdvancedFilters key={sourceProfiles.length} profiles={sourceProfiles} onFiltered={(list) => setFilteredIds(list.map((x) => x.id))} />
