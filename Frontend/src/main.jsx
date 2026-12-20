@@ -1809,15 +1809,12 @@ function LoginScreen({ onLogin, onSignup, status, error, isLoading }) {
         <div className="login-panel-header">
           <p className="eyebrow">SoulSync AI</p>
           <h1>
-            {mode === "login"
-              ? "Find someone who gets you."
-              : "Tell us who you are."}
+            {mode === "login" ? "Welcome back." : "Tell us who you are."}
           </h1>
           <p className="intro-text">
-            Not just your profile. Your personality. Your ambitions. Your way
-            of loving. Login to review ranked profiles, open a detailed
-            biodata and ask SoulSync Intelligence for a balanced compatibility
-            view.
+            {mode === "login"
+              ? "Your private match room is ready — ranked profiles, detailed biodata and SoulSync Intelligence, all in one calm place."
+              : "A few honest answers, and SoulSync starts understanding who might truly matter to you."}
           </p>
         </div>
 
