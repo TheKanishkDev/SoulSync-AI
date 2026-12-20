@@ -1872,3 +1872,21 @@ html[data-theme="light"] .ss2-detail-page .detail-photo-frame{
   .ss2-deck-card.top{transition:none}
   .ss2-deck-card.top:hover{translate:0 0}
 }
+
+/* ===== Password visibility eye toggle (login + signup) ===== */
+.floating-input.has-password-toggle input{padding-right:3.75rem!important}
+.password-visibility-toggle{
+  position:absolute;right:.55rem;top:50%;transform:translateY(-50%);
+  z-index:2;display:grid;place-items:center;width:2.75rem;height:2.75rem;
+  padding:0;border:0;border-radius:999px;background:transparent;
+  color:var(--ss2-muted);cursor:pointer;
+  transition:color .2s ease,background-color .2s ease}
+.password-visibility-toggle:hover{
+  color:var(--ss2-text);background:var(--ss2-tint-ivory)}
+.password-visibility-toggle:focus-visible{
+  outline:2px solid var(--ss2-lavender);outline-offset:2px;
+  color:var(--ss2-text)}
+.password-visibility-toggle:active{color:var(--ss2-rose)}
+@media(prefers-reduced-motion:reduce){
+  .password-visibility-toggle{transition:none}
+}
