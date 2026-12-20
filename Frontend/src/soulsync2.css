@@ -2368,3 +2368,69 @@ button.ss2-deck-hint:focus-visible,.ss2-deck-passed-chip:focus-visible{
     animation:none!important}
   .ss2-deck-visual--clickable,button.ss2-deck-hint{transition:none}
 }
+
+/* ===== Genie popup perf fix (sir: PASS/LIKE popup bahut lag kar raha hai,
+   portfolio resume genie jaisa nahi) =====
+   Same recipe that fixed the portfolio resume genie lag:
+   - NO backdrop-filter blur (16px blur over the whole animated page was
+     the main lag) — plain dim, opacity-only fade.
+   - ONLY transform animates (GPU-composited). No animated border-radius,
+     filter, or box-shadow; lighter static shadow.
+   - Real content (card grid) stays hidden while travelling and swaps in
+     after settle (.is-settled from JS); it hides again on close, so no
+     image decode/paint happens on animation frames.
+   - will-change:transform ONLY while travelling; dropped once settled.
+   - Proper genie squeeze curve (portfolio values): starts pinched to a
+     sliver at the clicked side, x expands slower than y (funnel), tiny
+     overshoot, settle. Short travel toward the panel instead of 44vw.
+   - 450ms open / 380ms close. */
+.grand-backdrop.ss2-liked-backdrop.ss2-genie-backdrop{
+  background:rgba(3,1,2,.72)!important;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  animation:ss2GenieBackdropIn .3s ease both}
+html[data-theme="light"] .grand-backdrop.ss2-liked-backdrop.ss2-genie-backdrop{
+  background:rgba(60,40,45,.45)!important}
+.ss2-genie-backdrop.is-closing{animation:ss2GenieBackdropOut .32s ease both}
+.ss2-liked-modal.ss2-genie{
+  box-shadow:0 18px 40px rgba(0,0,0,.35);
+  backface-visibility:hidden;contain:layout style;
+  will-change:transform;
+  animation:ss2GenieInFast .45s cubic-bezier(.25,.8,.3,1) both}
+.ss2-genie--left{--gx:-22px;--gy:14px;--gskew:8deg;transform-origin:0% 68%}
+.ss2-genie--right{--gx:22px;--gy:14px;--gskew:-8deg;transform-origin:100% 68%}
+.ss2-genie--center{--gx:0px;--gy:26px;--gskew:0deg;transform-origin:50% 105%}
+.ss2-liked-modal.ss2-genie.is-closing{
+  animation:ss2GenieOutFast .38s cubic-bezier(.45,.05,.35,1) both}
+.ss2-liked-modal.ss2-genie.is-settled{
+  animation:none;transform:none;will-change:auto}
+@keyframes ss2GenieInFast{
+  0%{transform:translate3d(var(--gx),var(--gy),0) scale(.035,.05) skewX(var(--gskew))}
+  30%{transform:translate3d(calc(var(--gx)*.45),calc(var(--gy)*.45),0) scale(.24,.15) skewX(calc(var(--gskew)*.75))}
+  54%{transform:translate3d(0,0,0) scale(.52,.46) skewX(calc(var(--gskew)*.42))}
+  76%{transform:translate3d(0,0,0) scale(.86,.9) skewX(calc(var(--gskew)*.14))}
+  90%{transform:translate3d(0,0,0) scale(1.008,1.006) skewX(0deg)}
+  100%{transform:translate3d(0,0,0) scale(1,1) skewX(0deg)}}
+@keyframes ss2GenieOutFast{
+  0%{transform:translate3d(0,0,0) scale(1,1) skewX(0deg)}
+  24%{transform:translate3d(0,0,0) scale(.88,.92) skewX(calc(var(--gskew)*.16))}
+  48%{transform:translate3d(calc(var(--gx)*.3),calc(var(--gy)*.3),0) scale(.54,.44) skewX(calc(var(--gskew)*.45))}
+  72%{transform:translate3d(calc(var(--gx)*.7),calc(var(--gy)*.7),0) scale(.23,.13) skewX(calc(var(--gskew)*.78))}
+  100%{transform:translate3d(var(--gx),var(--gy),0) scale(.035,.05) skewX(var(--gskew))}}
+/* travelling shell only — grid swaps in after settle, out before close */
+.ss2-genie:not(.is-settled) .ss2-liked-grid{visibility:hidden}
+.ss2-liked-grid{contain:layout}
+.ss2-liked-grid .match-card{
+  content-visibility:auto;contain-intrinsic-size:auto 34rem;
+  box-shadow:0 10px 24px rgba(0,0,0,.28)}
+.ss2-liked-grid .match-card,.ss2-liked-grid .match-card img{transition:none!important}
+@media(max-width:640px){
+  .ss2-genie--left{--gx:-14px;--gy:30px}
+  .ss2-genie--right{--gx:14px;--gy:30px}
+  .ss2-genie--center{--gy:40px}
+}
+@media(prefers-reduced-motion:reduce){
+  .ss2-liked-modal.ss2-genie,.ss2-liked-modal.ss2-genie.is-closing,
+  .grand-backdrop.ss2-liked-backdrop.ss2-genie-backdrop,
+  .ss2-genie-backdrop.is-closing{animation:none!important}
+  .ss2-genie:not(.is-settled) .ss2-liked-grid{visibility:visible}
+}

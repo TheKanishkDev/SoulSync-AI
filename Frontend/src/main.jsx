@@ -2427,14 +2427,28 @@ function SwipeListModal({ kind = "liked", origin = "center", profile, matches, a
   ).filter(Boolean).filter((m) => !blockedIds.some((id) => Number(id) === Number(m.profile.id)));
 
   // Genie fold on close: play the closing animation, then unmount.
+  // Perf (portfolio resume genie recipe): while travelling, only the
+  // lightweight shell renders — the card grid stays hidden until the
+  // popup settles, and hides again the moment closing starts. That
+  // keeps image decode/paint off the animation frames entirely.
   const [closing, setClosing] = useState(false);
+  const [settled, setSettled] = useState(false);
   const closeTimerRef = useRef(null);
+  const settleTimerRef = useRef(null);
+  useEffect(() => {
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) { setSettled(true); return undefined; }
+    settleTimerRef.current = window.setTimeout(() => setSettled(true), 460);
+    return () => window.clearTimeout(settleTimerRef.current);
+  }, []);
   const requestClose = () => {
     if (closing) return;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (reduced) { onClose(); return; }
+    window.clearTimeout(settleTimerRef.current);
+    setSettled(false);
     setClosing(true);
-    closeTimerRef.current = window.setTimeout(onClose, 460);
+    closeTimerRef.current = window.setTimeout(onClose, 390);
   };
   useEffect(() => () => window.clearTimeout(closeTimerRef.current), []);
   useEffect(() => {
@@ -2466,7 +2480,7 @@ function SwipeListModal({ kind = "liked", origin = "center", profile, matches, a
   return createPortal(
     <div className={`grand-backdrop ss2-liked-backdrop ss2-genie-backdrop${closing ? " is-closing" : ""}`}
       onMouseDown={(e) => e.target === e.currentTarget && requestClose()}>
-      <section className={`ss2-liked-modal ss2-genie ss2-genie--${origin}${closing ? " is-closing" : ""}`}
+      <section className={`ss2-liked-modal ss2-genie ss2-genie--${origin}${closing ? " is-closing" : ""}${settled ? " is-settled" : ""}`}
         role="dialog" aria-modal="true" aria-label={copy.label}>
         <header className="ss2-liked-header">
           <div>
@@ -2930,7 +2944,7 @@ function MatchCard({ match, me, onOpenProfile, onReport, request, conversation, 
         className="image-button match-image-wrap"
         onClick={() => onOpenProfile(profile.id)}
       >
-        <img src={profile.photo} alt={`${profile.fullName} profile`} loading="lazy" />
+        <img src={profile.photo} alt={`${profile.fullName} profile`} loading="lazy" decoding="async" />
         <span className="score-chip">{match.overallScore}% compatible</span>
         <span className="match-overlay">
           <span className="match-overlay-name">{profile.fullName}, {profile.age}</span>
