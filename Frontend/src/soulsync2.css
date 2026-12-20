@@ -2613,3 +2613,55 @@ body.modal-scroll-locked .pol-shimmer::after{animation-play-state:paused!importa
 /* close: keep grid mounted, skip its rendering entirely */
 .ss2-genie.is-closing .ss2-liked-grid{content-visibility:hidden}
 .grand-backdrop.ss2-genie-backdrop{background:rgba(3,1,2,.72)!important}
+
+/* ===== Viewport edge glow (sir: website charon ore se halka halka glow
+   kare) — one fixed frame over the whole viewport, warm rose from the
+   top/left and violet from the bottom/right, fading into the page.
+   Static gradients only: no animation, no blur, no shadow, so zero lag
+   and no fluctuation. Pointer-events none — clicks pass straight
+   through. Sits above page + popups so the frame always reads as the
+   website's glowing border. ===== */
+html::after{
+  content:"";position:fixed;inset:0;z-index:2147483001;
+  pointer-events:none;box-sizing:border-box;
+  border:1px solid rgba(255,214,196,.16);
+  background:
+    radial-gradient(42rem 16rem at 18% -6%,rgba(211,160,170,.30),transparent 70%),
+    radial-gradient(42rem 16rem at 84% 106%,rgba(124,92,255,.28),transparent 70%),
+    radial-gradient(16rem 36rem at -5% 78%,rgba(231,183,143,.20),transparent 70%),
+    radial-gradient(16rem 36rem at 105% 22%,rgba(184,169,217,.20),transparent 70%),
+    linear-gradient(180deg,rgba(211,160,170,.20),transparent 5.5rem),
+    linear-gradient(0deg,rgba(124,92,255,.18),transparent 5.5rem),
+    linear-gradient(90deg,rgba(231,183,143,.14),transparent 4rem),
+    linear-gradient(270deg,rgba(184,169,217,.14),transparent 4rem)}
+/* light theme: same warmth, editorial strength on ivory */
+html[data-theme="light"]::after{
+  border-color:rgba(180,95,112,.20);
+  background:
+    radial-gradient(42rem 16rem at 18% -6%,rgba(180,95,112,.20),transparent 70%),
+    radial-gradient(42rem 16rem at 84% 106%,rgba(101,67,224,.16),transparent 70%),
+    radial-gradient(16rem 36rem at -5% 78%,rgba(185,122,69,.14),transparent 70%),
+    radial-gradient(16rem 36rem at 105% 22%,rgba(101,67,224,.12),transparent 70%),
+    linear-gradient(180deg,rgba(180,95,112,.13),transparent 5.5rem),
+    linear-gradient(0deg,rgba(101,67,224,.11),transparent 5.5rem),
+    linear-gradient(90deg,rgba(185,122,69,.09),transparent 4rem),
+    linear-gradient(270deg,rgba(101,67,224,.09),transparent 4rem)}
+/* phone: narrower, softer frame — never covers content or controls */
+@media(max-width:640px){
+  html::after{
+    background:
+      radial-gradient(24rem 10rem at 16% -4%,rgba(211,160,170,.24),transparent 70%),
+      radial-gradient(24rem 10rem at 86% 104%,rgba(124,92,255,.22),transparent 70%),
+      linear-gradient(180deg,rgba(211,160,170,.16),transparent 3.2rem),
+      linear-gradient(0deg,rgba(124,92,255,.14),transparent 3.2rem),
+      linear-gradient(90deg,rgba(231,183,143,.10),transparent 2.2rem),
+      linear-gradient(270deg,rgba(184,169,217,.10),transparent 2.2rem)}
+  html[data-theme="light"]::after{
+    background:
+      radial-gradient(24rem 10rem at 16% -4%,rgba(180,95,112,.16),transparent 70%),
+      radial-gradient(24rem 10rem at 86% 104%,rgba(101,67,224,.13),transparent 70%),
+      linear-gradient(180deg,rgba(180,95,112,.10),transparent 3.2rem),
+      linear-gradient(0deg,rgba(101,67,224,.09),transparent 3.2rem),
+      linear-gradient(90deg,rgba(185,122,69,.07),transparent 2.2rem),
+      linear-gradient(270deg,rgba(101,67,224,.07),transparent 2.2rem)}
+}
