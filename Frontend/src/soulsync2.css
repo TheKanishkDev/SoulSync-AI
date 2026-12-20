@@ -2270,3 +2270,47 @@ body::after{animation:none!important;transform:none!important;will-change:auto}
 @media(max-width:1020px){
   .ss2-deck-stage{grid-template-columns:minmax(0,1fr)}
 }
+
+/* ===== Liked popup (sir: separate pop-up, not same screen) =====
+   Grand centered modal over a blurred backdrop; phone = bottom sheet.
+   Appended last in this layer so it wins over the flat ss2 modal bridge. */
+.grand-backdrop.ss2-liked-backdrop{
+  z-index:10001!important;padding:clamp(.75rem,3vh,2rem) clamp(.75rem,3vw,2rem);
+  background:radial-gradient(ellipse 80% 60% at 50% 42%,rgba(190,60,90,.22),transparent 65%),rgba(3,1,2,.72)!important;
+  backdrop-filter:blur(16px) saturate(1.25)!important;
+  -webkit-backdrop-filter:blur(16px) saturate(1.25)!important;
+  animation:backdrop-in .35s ease both}
+html[data-theme="light"] .grand-backdrop.ss2-liked-backdrop{
+  background:radial-gradient(ellipse 80% 60% at 50% 42%,rgba(230,150,170,.28),transparent 65%),rgba(60,40,45,.45)!important}
+.ss2-liked-modal{
+  position:relative;margin:auto;width:min(72rem,100%);max-height:min(56rem,calc(100dvh - 2rem));
+  overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;
+  padding:1.6rem;border-radius:var(--ss2-r-xl,28px);
+  background:var(--ss2-raised);border:1px solid var(--ss2-line-strong,var(--ss2-line));
+  box-shadow:var(--ss2-shadow-lg);color:var(--ss2-text);
+  animation:grand-pop .55s var(--ease-cinema,ease) both}
+.ss2-liked-header{position:sticky;top:-1.6rem;z-index:2;display:flex;align-items:flex-start;
+  justify-content:space-between;gap:1rem;margin:-1.6rem -1.6rem 1.25rem;padding:1.6rem 1.6rem 1rem;
+  background:var(--ss2-raised);border-bottom:1px solid var(--ss2-line)}
+.ss2-liked-header h3{margin:.25rem 0 .3rem;font-size:clamp(1.6rem,3.5vw,2.3rem);
+  line-height:1.14;letter-spacing:-.02em}
+.ss2-liked-count{margin:0;color:var(--ss2-muted);font-size:.92rem;font-weight:600}
+.ss2-liked-close{flex:none;display:grid;place-items:center;width:2.75rem;height:2.75rem;
+  border-radius:99px;border:1px solid var(--ss2-line);background:var(--ss2-surface);
+  color:var(--ss2-text);cursor:pointer;transition:transform .25s ease,background .25s ease}
+.ss2-liked-close:hover{background:var(--ss2-tint-ivory);transform:translateY(-1px)}
+.ss2-liked-close:focus-visible{outline:2px solid var(--ss2-rose,#e88);outline-offset:2px}
+.ss2-liked-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+@media(max-width:1020px){.ss2-liked-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:640px){
+  .grand-backdrop.ss2-liked-backdrop{padding:0;place-items:end center}
+  .ss2-liked-modal{width:100%;height:94dvh;max-height:94dvh;border-radius:28px 28px 0 0;
+    padding:1.1rem 1rem calc(env(safe-area-inset-bottom,0px) + 1.2rem)}
+  .ss2-liked-header{top:-1.1rem;margin:-1.1rem -1rem 1rem;
+    padding:calc(env(safe-area-inset-top,0px) + 1.1rem) 1rem .9rem}
+  .ss2-liked-grid{grid-template-columns:1fr!important}
+}
+@media(prefers-reduced-motion:reduce){
+  .grand-backdrop.ss2-liked-backdrop,.ss2-liked-modal{animation:none!important}
+  .ss2-liked-close{transition:none}
+}

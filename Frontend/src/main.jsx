@@ -28,6 +28,7 @@ import {
   Target,
 } from "lucide-react";
 import { createRoot } from "react-dom/client";
+import { createPortal } from "react-dom";
 import "./app.css";
 import "./cinematic.css";
 import EditProfileModal from "./EditProfileModal";
@@ -515,7 +516,8 @@ function App() {
   const [selectedConversationId, setSelectedConversationId] = useState(restoredProfileId ? initialRoute.conversationId : null);
   const [personMessages, setPersonMessages] = useState([]);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(Boolean(restoredProfileId && initialRoute.modal === "my-profile"));
-  const [mobileTab, setMobileTab] = useState("matches"); // phone app-shell tab: matches | discover | liked
+  const [mobileTab, setMobileTab] = useState("matches"); // phone app-shell tab: matches | discover (Liked is a popup)
+  const [isLikedOpen, setIsLikedOpen] = useState(false);
   const [selectedImage, setSelectedImage] = useState(null);
   const [toast, setToast] = useState(null);
   const [alignedName, setAlignedName] = useState(null); // SoulsAligned overlay
@@ -537,6 +539,7 @@ function App() {
     setSelectedConversationId(null);
     setPersonMessages([]);
     setIsProfileModalOpen(false);
+    setIsLikedOpen(false);
     setAiMessages([]);
   }
 
@@ -1245,7 +1248,7 @@ if (selectedImage) {
     );
   }
 
-  const anyModalOpen = isRequestCenterOpen || isProfileModalOpen || isAssistantOpen || Boolean(selectedConversation);
+  const anyModalOpen = isRequestCenterOpen || isProfileModalOpen || isAssistantOpen || isLikedOpen || Boolean(selectedConversation);
   return (
     <main className={`app-shell tab-${mobileTab}${selectedProfile ? " viewing-profile" : ""}${anyModalOpen ? " modal-open" : ""}`}>
       <CinematicIntro />
@@ -1266,13 +1269,7 @@ if (selectedImage) {
           setMobileTab("matches");
           window.scrollTo({ top: 0, behavior: "smooth" });
         }}
-        onLiked={() => {
-          setSelectedProfileId(null);
-          setReport(null);
-          setIsAssistantOpen(false);
-          setMobileTab("liked");
-          window.setTimeout(() => document.getElementById("matches")?.scrollIntoView({ behavior: "smooth" }), 60);
-        }}
+        onLiked={() => setIsLikedOpen(true)}
         onDiscover={() => {
           setSelectedProfileId(null);
           setReport(null);
@@ -1374,7 +1371,7 @@ if (selectedImage) {
             createReport(matchId);
           }}
           view={mobileTab}
-          onGoLiked={() => { setSelectedProfileId(null); setMobileTab("liked"); window.setTimeout(() => document.getElementById("matches")?.scrollIntoView({ behavior: "smooth" }), 60); }}
+          onGoLiked={() => setIsLikedOpen(true)}
           onEditProfile={() => setIsProfileModalOpen(true)}
           onSendInterest={sendInterest}
           onOpenConversation={openConversation}
@@ -1444,13 +1441,27 @@ if (selectedImage) {
   }
 }}
       />
+      {isLikedOpen && (
+        <LikedModal
+          profile={loggedInProfile}
+          matches={visibleMatches}
+          allProfiles={profiles}
+          requests={interestRequests}
+          conversations={conversations}
+          onClose={() => setIsLikedOpen(false)}
+          onOpenProfile={(id) => { setIsLikedOpen(false); openProfile(id); }}
+          onReport={(matchId) => { setIsLikedOpen(false); setSelectedProfileId(Number(matchId)); createReport(matchId); }}
+          onSendInterest={sendInterest}
+          onOpenConversation={(conversation) => { setIsLikedOpen(false); openConversation(conversation); }}
+        />
+      )}
       <MobileTabBar
         profile={loggedInProfile}
-        activeTab={isProfileModalOpen ? "profile" : isRequestCenterOpen || selectedConversation ? "chats" : mobileTab}
+        activeTab={isLikedOpen ? "liked" : isProfileModalOpen ? "profile" : isRequestCenterOpen || selectedConversation ? "chats" : mobileTab}
         pendingCount={pendingIncomingRequests.length}
         onMatches={() => { setMobileTab("matches"); setSelectedProfileId(null); setIsRequestCenterOpen(false); setIsProfileModalOpen(false); window.scrollTo({ top: 0, behavior: "smooth" }); }}
         onDiscover={() => { setMobileTab("discover"); setSelectedProfileId(null); setIsRequestCenterOpen(false); setIsProfileModalOpen(false); window.setTimeout(() => document.getElementById("matches")?.scrollIntoView({ behavior: "smooth" }), 60); }}
-        onLiked={() => { setMobileTab("liked"); setSelectedProfileId(null); setIsRequestCenterOpen(false); setIsProfileModalOpen(false); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+        onLiked={() => setIsLikedOpen(true)}
         onChats={() => setIsRequestCenterOpen(true)}
         onProfile={() => setIsProfileModalOpen(true)}
       />
@@ -2371,6 +2382,65 @@ function JourneyPanel({ profile, matches, likedCount, pendingIncoming, conversat
 }
 
 
+/* Liked profiles — separate grand popup (sir: not the same screen).
+   Every Liked entry point (top nav, mobile tab bar, Journey quick action,
+   deck chip) opens this modal. Backdrop blur, close X, Escape, outside
+   click, scroll lock; phone = bottom sheet (CSS). */
+function LikedModal({ profile, matches, allProfiles = [], requests = [], conversations = [], onClose, onOpenProfile, onReport, onSendInterest, onOpenConversation }) {
+  useScrollLock(true); // background locked; only this popup scrolls
+  const { likedIds } = useLiked(profile.id);
+  const blockedIds = getBlockedIds();
+  // ALL right-swiped profiles (like order), even outside matches/filters.
+  const likedMatches = likedIds.map((id) =>
+    matches.find((m) => Number(m.profile.id) === Number(id))
+    || (() => { const p = allProfiles.find((x) => Number(x.id) === Number(id)); return p ? { profile: p, overallScore: 0, topReasons: [] } : null; })(),
+  ).filter(Boolean).filter((m) => !blockedIds.some((id) => Number(id) === Number(m.profile.id)));
+
+  useEffect(() => {
+    const onKey = (e) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return createPortal(
+    <div className="grand-backdrop ss2-liked-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="ss2-liked-modal" role="dialog" aria-modal="true" aria-label="Liked profiles">
+        <header className="ss2-liked-header">
+          <div>
+            <p className="eyebrow">Liked profiles</p>
+            <h3>Everyone you liked, in one place.</h3>
+            <p className="ss2-liked-count">{likedMatches.length} {likedMatches.length === 1 ? "person" : "people"} you liked</p>
+          </div>
+          <button type="button" className="ss2-liked-close" onClick={onClose} aria-label="Close liked profiles" autoFocus>
+            <X size={20} />
+          </button>
+        </header>
+        {likedMatches.length === 0 ? (
+          <EmptyState title="No one liked yet" message="Swipe right on someone you like, or tap the heart, and they will wait for you here." />
+        ) : (
+          <div className="match-grid ss2-liked-grid">
+            {likedMatches.map((match) => (
+              <MatchCard
+                match={match}
+                me={profile}
+                key={match.profile.id}
+                onOpenProfile={onOpenProfile}
+                onReport={onReport}
+                request={requestBetween(requests, profile.id, match.profile.id)}
+                conversation={conversationBetween(conversations, profile.id, match.profile.id)}
+                onPass={() => removeLiked(match.profile.id, profile.id)}
+                onSendInterest={() => onSendInterest?.(match.profile.id)}
+                onOpenConversation={onOpenConversation}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+    </div>,
+    document.body,
+  );
+}
+
 function Dashboard({ profile, matches, allProfiles = [], requests = [], conversations = [], onOpenRequests, status, onOpenProfile, onReport, onLogout, view = "matches", onSendInterest, onOpenConversation, onGoLiked, onEditProfile }) {
   const [filteredIds, setFilteredIds] = useState(null);
   const [passedIds, setPassedIds] = useState([]);
@@ -2380,17 +2450,10 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
   const { likedIds } = useLiked(profile.id);
   const blockedIds = getBlockedIds();
   const sourceProfiles = matches.map((m) => m.profile);
-  const isLikedView = view === "liked";
-  // Liked view shows ALL right-swiped profiles (in like order), even if a
-  // profile is not in the current matches/filter set.
-  const likedMatches = likedIds.map((id) =>
-    matches.find((m) => Number(m.profile.id) === Number(id))
-    || (() => { const p = allProfiles.find((x) => Number(x.id) === Number(id)); return p ? { profile: p, overallScore: 0, topReasons: [] } : null; })(),
-  ).filter(Boolean).filter((m) => !blockedIds.some((id) => Number(id) === Number(m.profile.id)));
-  const baseMatches = isLikedView ? likedMatches : matches.filter((m) => !blockedIds.some((id) => Number(id) === Number(m.profile.id))
+  // Liked is a popup (LikedModal), not a same-screen view — Discover only here.
+  const baseMatches = matches.filter((m) => !blockedIds.some((id) => Number(id) === Number(m.profile.id))
     && (!filteredIds || filteredIds.some((id) => Number(id) === Number(m.profile.id))));
-  const displayMatches = isLikedView ? baseMatches
-    : baseMatches.filter((m) => !passedIds.some((id) => Number(id) === Number(m.profile.id)));
+  const displayMatches = baseMatches.filter((m) => !passedIds.some((id) => Number(id) === Number(m.profile.id)));
   const deckMatches = displayMatches.filter((m) => !swipedRightIds.some((id) => Number(id) === Number(m.profile.id)));
   const passProfile = (id) => { // left swipe = pass, not liked
     const wasLiked = isLiked(id, profile.id);
@@ -2462,13 +2525,13 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
       <section className="match-section" id="matches">
         <div className="section-heading ss2-discover-heading">
           <div>
-            <p className="eyebrow">{isLikedView ? "Liked profiles" : "Discover"}</p>
+            <p className="eyebrow">Discover</p>
             <h3>
-              {isLikedView ? "Everyone you liked, in one place." : "People who might actually get you."}
+              {"People who might actually get you."}
             </h3>
-            {!isLikedView && discoverMode === "deck" && <p className="ss2-deck-hint">Hover the card, hold and drag — right to like & connect, left to pass. Or use ← → keys.</p>}
+            {discoverMode === "deck" && <p className="ss2-deck-hint">Hover the card, hold and drag — right to like & connect, left to pass. Or use ← → keys.</p>}
           </div>
-          {!isLikedView && (
+          {(
             <div className="ss2-mode-toggle" role="tablist" aria-label="Discover view">
               <button type="button" role="tab" aria-selected={discoverMode === "deck"} className={discoverMode === "deck" ? "on" : ""} onClick={() => setDiscoverMode("deck")}><Layers size={15} /> Deck</button>
               <button type="button" role="tab" aria-selected={discoverMode === "grid"} className={discoverMode === "grid" ? "on" : ""} onClick={() => setDiscoverMode("grid")}><LayoutGrid size={15} /> Grid</button>
@@ -2480,8 +2543,8 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
             <p className="ss2-loading-note" role="status">SoulSync is understanding who fits your world…</p>
             <SkeletonCards count={6} />
           </>
-        ) : displayMatches.length === 0 ? <EmptyState title={isLikedView ? "No one liked yet" : "No one new to discover yet"} message={isLikedView ? "Swipe right on someone you like, or tap the heart, and they will wait for you here." : "SoulSync is still looking. Try widening your filters — your person may be one adjustment away."} /> : null}
-        {!isLikedView && discoverMode === "deck" ? (
+        ) : displayMatches.length === 0 ? <EmptyState title="No one new to discover yet" message="SoulSync is still looking. Try widening your filters — your person may be one adjustment away." /> : null}
+        {discoverMode === "deck" ? (
           <SwipeDeck matches={deckMatches} total={baseMatches.length} me={profile} requests={requests} conversations={conversations}
             likedCount={likedIds.length} filtersActive={!!filteredIds} onGoLiked={onGoLiked}
             onOpenProfile={onOpenProfile} onReport={onReport} onPass={passProfile} onLike={likeProfile}
