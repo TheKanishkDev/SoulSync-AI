@@ -8,10 +8,14 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Web Push subscription endpoints. Like the rest of this API there is no
@@ -21,6 +25,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/push")
 public class PushController {
+	private static final Logger log = LoggerFactory.getLogger(PushController.class);
 	private final PushService pushService;
 	private final PushSubscriptionRepository subscriptionRepository;
 
@@ -56,6 +61,21 @@ public class PushController {
 		}
 	}
 
+	/** Send a test push to every device saved for this profile. */
+	@PostMapping("/test/{profileId}")
+	public Map<String, Object> test(@PathVariable Long profileId) {
+		log.info("Web Push test requested for profile {}.", profileId);
+		return pushService.sendTest(profileId);
+	}
+
+	/** How many device subscriptions are saved for this profile. */
+	@GetMapping("/subscriptions/count/{profileId}")
+	public Map<String, Object> count(@PathVariable Long profileId) {
+		return Map.of("profileId", profileId,
+				"subscriptions", subscriptionRepository.findByProfileId(profileId).size(),
+				"enabled", pushService.isEnabled());
+	}
+
 	@DeleteMapping("/subscriptions")
 	public ResponseEntity<Void> unsubscribe(@RequestParam String endpoint) {
 		subscriptionRepository.deleteByEndpointHash(PushSubscription.endpointHash(endpoint.trim()));
@@ -70,6 +90,8 @@ public class PushController {
 		subscription.setEndpoint(endpoint);
 		subscription.setP256dh(command.subscription().keys().p256dh().trim());
 		subscription.setAuth(command.subscription().keys().auth().trim());
-		return subscriptionRepository.save(subscription);
+		PushSubscription saved = subscriptionRepository.save(subscription);
+		log.info("Web Push subscription saved: id={} profileId={}", saved.getId(), saved.getProfileId());
+		return saved;
 	}
 }

@@ -15,7 +15,9 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.security.Security;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -123,7 +125,7 @@ public class PushService {
 				dispatch.run();
 			}
 		} catch (Exception e) {
-			log.debug("Web Push scheduling failed for profile {}: {}", profileId, e.toString());
+			log.warn("Web Push scheduling failed for profile {}: {}", profileId, e.toString());
 		}
 	}
 
@@ -131,20 +133,49 @@ public class PushService {
 		try {
 			executor.execute(() -> sendNow(profileId, title, body, url));
 		} catch (Exception e) {
-			log.debug("Web Push executor rejected task for profile {}: {}", profileId, e.toString());
+			log.warn("Web Push executor rejected task for profile {}: {}", profileId, e.toString());
 		}
 	}
 
-	private void sendNow(Long profileId, String title, String body, String url) {
+	/** Synchronous send used by the test endpoint; returns delivery stats. */
+	public Map<String, Object> sendTest(Long profileId) {
+		Map<String, Object> result = new LinkedHashMap<>();
+		result.put("enabled", isEnabled());
+		result.put("profileId", profileId);
+		if (!isEnabled() || profileId == null) {
+			result.put("subscriptions", 0);
+			result.put("sent", 0);
+			result.put("failed", 0);
+			return result;
+		}
+		return sendNow(profileId, "SoulSync AI 💛",
+				"Test notification — phone alerts are working, even when the app is closed.",
+				"/#/matches");
+	}
+
+	private Map<String, Object> sendNow(Long profileId, String title, String body, String url) {
+		Map<String, Object> stats = new LinkedHashMap<>();
+		stats.put("enabled", isEnabled());
+		stats.put("profileId", profileId);
+		int sent = 0;
+		int failed = 0;
 		List<PushSubscription> subscriptions;
 		try {
 			subscriptions = subscriptionRepository.findByProfileId(profileId);
 		} catch (Exception e) {
-			log.debug("Web Push subscription lookup failed for profile {}: {}", profileId, e.toString());
-			return;
+			log.warn("Web Push subscription lookup failed for profile {}: {}", profileId, e.toString());
+			stats.put("subscriptions", 0);
+			stats.put("sent", 0);
+			stats.put("failed", 1);
+			return stats;
 		}
+		log.info("Web Push to profile {}: {} subscription(s) on file.", profileId, subscriptions.size());
 		if (subscriptions.isEmpty()) {
-			return;
+			log.warn("Web Push to profile {} skipped: NO subscription saved — device never enabled/synced.", profileId);
+			stats.put("subscriptions", 0);
+			stats.put("sent", 0);
+			stats.put("failed", 0);
+			return stats;
 		}
 
 		String payload = buildPayload(title, body, url);
@@ -164,20 +195,31 @@ public class PushService {
 				HttpResponse response = webPush.send(notification);
 				int status = response.getStatusLine().getStatusCode();
 				EntityUtils.consumeQuietly(response.getEntity());
+				if (status >= 200 && status < 300) {
+					sent++;
+					log.info("Web Push delivered to profile {} subscription {} (HTTP {}).", profileId, stored.getId(), status);
+				} else {
+					failed++;
+				}
 				if (status == 404 || status == 410) {
 					// Endpoint is gone (uninstalled / permission revoked) — prune it.
 					subscriptionRepository.delete(stored);
-					log.debug("Pruned dead push subscription {} for profile {} (HTTP {}).",
+					log.info("Pruned dead push subscription {} for profile {} (HTTP {}).",
 							stored.getId(), profileId, status);
 				} else if (status < 200 || status >= 300) {
-					log.debug("Web Push to profile {} returned HTTP {}.", profileId, status);
+					log.warn("Web Push to profile {} returned HTTP {}.", profileId, status);
 				}
 			} catch (Exception e) {
+				failed++;
 				// Per-subscription isolation: one bad device never blocks the rest.
-				log.debug("Web Push to subscription {} (profile {}) failed: {}",
+				log.warn("Web Push to subscription {} (profile {}) failed: {}",
 						stored.getId(), profileId, e.toString());
 			}
 		}
+		stats.put("subscriptions", subscriptions.size());
+		stats.put("sent", sent);
+		stats.put("failed", failed);
+		return stats;
 	}
 
 	private static String buildPayload(String title, String body, String url) {
@@ -186,8 +228,8 @@ public class PushService {
 				+ "\"title\":\"" + escapeJson(title == null ? "SoulSync AI" : title) + "\","
 				+ "\"body\":\"" + escapeJson(body == null ? "" : body) + "\","
 				+ "\"url\":\"" + escapeJson(safeUrl) + "\","
-				+ "\"icon\":\"/favicon.svg\","
-				+ "\"badge\":\"/favicon.svg\","
+				+ "\"icon\":\"/icon-192.png\","
+				+ "\"badge\":\"/icon-192.png\","
 				+ "\"tag\":\"soulsync-" + Integer.toHexString(safeUrl.hashCode()) + "\""
 				+ "}";
 	}
