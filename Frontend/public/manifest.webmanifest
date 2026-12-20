@@ -1,0 +1,38 @@
+{
+  "background_color": "#1a0b10",
+  "categories": [
+    "lifestyle",
+    "social"
+  ],
+  "description": "Invitation-only, AI-assisted matrimony. Ranked profiles, detailed biodata, family expectations and a private AI advisor \u2014 meet with clarity, before families meet.",
+  "dir": "ltr",
+  "display": "standalone",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "id": "/",
+  "lang": "en-IN",
+  "name": "SoulSync AI",
+  "orientation": "portrait",
+  "scope": "/",
+  "short_name": "SoulSync",
+  "start_url": "/",
+  "theme_color": "#1a0b10"
+}
