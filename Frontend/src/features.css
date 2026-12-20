@@ -164,3 +164,20 @@
 .feat-dashboard-tools,.feat-detail-extras{display:grid;gap:1rem;max-width:1200px;margin:0 auto;padding:1rem}
 /* Portal menus live on document.body: never clipped/buried by cards or modals */
 .feat-menu-portal{position:fixed!important;right:auto!important;z-index:2147483000!important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+
+/* Discover filters: draft -> Apply / Reset */
+.feat-filter-actions{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin-top:1rem}
+.feat-apply-btn{min-height:2.9rem;padding:.65rem 1.4rem;font-weight:800}
+.feat-apply-btn:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none}
+.feat-pill-pending{background:var(--ss2-tint-peach,rgba(231,183,143,.16))!important;
+  color:var(--ss2-peach-soft,#e7b78f)!important;
+  border-color:rgba(231,183,143,.5)!important}
+.feat-filter-summary{display:flex;align-items:center;justify-content:space-between;
+  gap:.8rem;flex-wrap:wrap;margin-top:.8rem}
+.feat-filter-summary p{margin:0}
+@media(max-width:640px){
+  .feat-filter-actions .feat-apply-btn{flex:1 1 100%;justify-content:center}
+  .feat-filter-summary{align-items:stretch}
+  .feat-filter-summary .feat-row{width:100%}
+  .feat-filter-summary .feat-btn{flex:1;justify-content:center}
+}

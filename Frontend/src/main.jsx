@@ -2294,7 +2294,7 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
             <h3>
               {view === "shortlist" ? "Profiles you saved for a closer look." : "People who might actually get you."}
             </h3>
-            {view !== "shortlist" && discoverMode === "deck" && <p className="ss2-deck-hint">Swipe right to connect, left to pass — or use ← → keys.</p>}
+            {view !== "shortlist" && discoverMode === "deck" && <p className="ss2-deck-hint">Hover the card, hold and drag — right to connect, left to pass. Or use ← → keys.</p>}
           </div>
           {view !== "shortlist" && (
             <div className="ss2-mode-toggle" role="tablist" aria-label="Discover view">
@@ -2368,6 +2368,7 @@ function SwipeDeck({ matches, total, me, requests, conversations, onOpenProfile,
   const dragRef = useRef(null); // { pointerId, startX, startY, x, y, samples:[{t,x}] }
   const cleanupRef = useRef(null);
   const cardRef = useRef(null);
+  const suppressClickRef = useRef(0);
   const likeStampRef = useRef(null);
   const passStampRef = useRef(null);
   const top = matches[0] || null;
@@ -2451,22 +2452,26 @@ function SwipeDeck({ matches, total, me, requests, conversations, onOpenProfile,
   const shared = sharedSignals(me, profile);
   const request = requestBetween(requests, me.id, profile.id);
   const conversation = conversationBetween(conversations, me.id, profile.id);
+  // ONE press + drag swipes — no double-tap/click first. Pointer events are
+  // primary; a plain mousedown fallback (same handler, dragRef-guarded so it
+  // can never double-start) covers any browser/overlay that eats the first
+  // pointerdown on laptop.
   const onPointerDown = (e) => {
     if (flyingRef.current || dragRef.current) return;
     if (e.isPrimary === false) return;
-    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if ((e.pointerType === "mouse" || e.type === "mousedown") && e.button !== 0) return;
     // Interactive elements inside the card keep their own clicks.
     if (e.target.closest?.("button, a, input, select, textarea, [role='button']")) return;
     e.preventDefault(); // no native image drag / text selection
     const card = e.currentTarget;
-    dragRef.current = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, x: 0, y: 0, samples: [{ t: Date.now(), x: e.clientX }] };
+    dragRef.current = { pointerId: e.pointerId ?? "mouse", startX: e.clientX, startY: e.clientY, x: 0, y: 0, samples: [{ t: Date.now(), x: e.clientX }] };
     card.classList.add("dragging");
     card.style.transition = "none";
     try { card.setPointerCapture?.(e.pointerId); } catch { /* window listeners below still track */ }
 
     const onMove = (ev) => {
       const d = dragRef.current;
-      if (!d || ev.pointerId !== d.pointerId) return;
+      if (!d || (ev.pointerId ?? "mouse") !== d.pointerId) return;
       ev.preventDefault();
       d.x = ev.clientX - d.startX;
       d.y = (ev.clientY - d.startY) * 0.35;
@@ -2477,14 +2482,16 @@ function SwipeDeck({ matches, total, me, requests, conversations, onOpenProfile,
     };
     const onUp = (ev) => {
       const d = dragRef.current;
-      if (!d || (ev.pointerId !== undefined && ev.pointerId !== d.pointerId)) return;
+      if (!d || (ev.pointerId ?? "mouse") !== d.pointerId) return;
       cleanupRef.current?.(); cleanupRef.current = null;
       dragRef.current = null;
       const dx = d.x;
+      // A real drag must never fall through as a click/double-click after.
+      if (Math.abs(dx) > 6) suppressClickRef.current = Date.now();
       const first = d.samples[0]; const last = d.samples[d.samples.length - 1];
       const velocity = last && first && last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0;
-      if (dx > 80 || (dx > 24 && velocity > 0.45)) fly(1);
-      else if (dx < -80 || (dx < -24 && velocity < -0.45)) fly(-1);
+      if (dx > 56 || (dx > 18 && velocity > 0.35)) fly(1);
+      else if (dx < -56 || (dx < -18 && velocity < -0.35)) fly(-1);
       else resetCard(true);
     };
     // Window-level tracking: drag keeps working even if the pointer
@@ -2492,10 +2499,14 @@ function SwipeDeck({ matches, total, me, requests, conversations, onOpenProfile,
     window.addEventListener("pointermove", onMove, { passive: false });
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
+    window.addEventListener("mousemove", onMove, { passive: false });
+    window.addEventListener("mouseup", onUp);
     cleanupRef.current = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
     };
   };
 
@@ -2504,7 +2515,14 @@ function SwipeDeck({ matches, total, me, requests, conversations, onOpenProfile,
     return (
       <article className={isTop ? "ss2-deck-card top" : "ss2-deck-card peek"} aria-hidden={!isTop}
         ref={isTop ? cardRef : undefined}
-        {...(isTop ? { onPointerDown, onDragStart: (e) => e.preventDefault() } : {})}>
+        {...(isTop ? {
+          onPointerDown,
+          onMouseDown: onPointerDown,
+          onDragStart: (e) => e.preventDefault(),
+          onClickCapture: (e) => { if (Date.now() - suppressClickRef.current < 400) { e.preventDefault(); e.stopPropagation(); } },
+          onDoubleClick: (e) => e.preventDefault(),
+          title: "Drag left to pass, right to connect",
+        } : {})}>
         <div className="ss2-deck-photo">
           <img src={p.photo} alt={`${p.fullName} profile`} draggable="false" />
           <span className="ss2-deck-shade" aria-hidden="true" />
@@ -2673,7 +2691,15 @@ function ProfileDetail({
   onOpenConversation,
 }) {
   return (
-    <>
+    <div className="ss2-detail-page">
+      <div className="ss2-detail-ambient" aria-hidden="true">
+        <img className="ss2-detail-ambient-photo" src={profile.photo} alt="" />
+        <div className="ss2-detail-glow" />
+        <div className="ss2-detail-network">
+          <IntelligenceNetwork />
+        </div>
+        <div className="ss2-detail-grain" />
+      </div>
       <section className="detail-hero">
         <button className="text-button" onClick={onBack}>
           Back to my matches
@@ -2852,7 +2878,7 @@ function ProfileDetail({
         <BiodataGenerator profile={profile} />
       </section>
       {report && <ReportDialog report={report} />}
-    </>
+    </div>
   );
 }
 

@@ -1735,3 +1735,140 @@ html[data-theme="light"] .login-visual .ss2-network canvas{opacity:.34}
 .ss2-deck-card.top button,.ss2-deck-card.top a{pointer-events:auto!important}
 .ss2-deck-card.top img{-webkit-user-drag:none;user-drag:none}
 .ss2-deck-actions{touch-action:auto}
+
+/* ===== Member profile detail: alive ambient background (sir: background
+   bahut plain aa raha hai) — the member's own photo, blurred and enlarged,
+   washes the top of the page under warm rose/violet/peach light, a quiet
+   intelligence network and fine grain. Content sits on elegant surfaces
+   above it; text contrast is preserved by a ground-colour veil. ===== */
+.ss2-detail-page{
+  position:relative;isolation:isolate;overflow:hidden;
+  background:
+    radial-gradient(60rem 34rem at 88% -6%,rgba(211,160,170,.16),transparent 62%),
+    radial-gradient(52rem 32rem at -8% 34%,rgba(124,92,255,.13),transparent 60%),
+    radial-gradient(44rem 26rem at 62% 72%,rgba(231,183,143,.09),transparent 65%),
+    var(--ss2-bg)}
+.ss2-detail-ambient{
+  position:absolute;top:0;left:0;right:0;height:min(118vh,72rem);
+  overflow:hidden;pointer-events:none;z-index:0;
+  -webkit-mask-image:linear-gradient(180deg,#000 58%,transparent 98%);
+  mask-image:linear-gradient(180deg,#000 58%,transparent 98%)}
+.ss2-detail-ambient-photo{
+  position:absolute;inset:-12%;width:124%;height:124%;max-width:none;
+  object-fit:cover;object-position:center 22%;
+  filter:blur(72px) saturate(1.35) brightness(.72);opacity:.5;
+  transform:scale(1.08)}
+.ss2-detail-ambient::after{content:"";position:absolute;inset:0;
+  background:linear-gradient(180deg,rgba(11,9,13,.42),rgba(11,9,13,.68) 55%,var(--ss2-bg) 97%)}
+.ss2-detail-glow{position:absolute;inset:0;z-index:1;
+  background:
+    radial-gradient(46rem 28rem at 18% 8%,rgba(211,160,170,.30),transparent 62%),
+    radial-gradient(42rem 26rem at 86% 16%,rgba(124,92,255,.26),transparent 60%),
+    radial-gradient(34rem 20rem at 58% -4%,rgba(231,183,143,.22),transparent 65%);
+  animation:ss2-glow-breathe 10s ease-in-out infinite alternate}
+.ss2-detail-network{position:absolute;inset:0;z-index:1;opacity:.34;
+  -webkit-mask-image:radial-gradient(70% 62% at 50% 30%,#000,transparent 78%);
+  mask-image:radial-gradient(70% 62% at 50% 30%,#000,transparent 78%)}
+.ss2-detail-network canvas{width:100%;height:100%;display:block}
+.ss2-detail-grain{position:absolute;inset:0;z-index:2;opacity:.055;
+  mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E")}
+.ss2-detail-page>.detail-hero,.ss2-detail-page>.ss2-story,
+.ss2-detail-page>.feat-detail-extras{position:relative;z-index:1;
+  background:transparent!important}
+.ss2-detail-page .detail-hero::before,.ss2-detail-page .detail-hero::after{display:none!important}
+.ss2-detail-page .detail-hero>.text-button{
+  position:relative;z-index:2;justify-self:start;
+  padding:.55rem 1.05rem;border-radius:var(--ss2-r-pill);
+  background:color-mix(in srgb,var(--ss2-surface) 72%,transparent);
+  border:1px solid var(--ss2-line-strong);color:var(--ss2-ivory);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+/* photo card: warm halo so it lifts off the ambient wash */
+.ss2-detail-page .detail-photo-frame{
+  border:1px solid var(--ss2-line-strong)!important;
+  box-shadow:0 34px 80px rgba(0,0,0,.52),
+    0 0 0 1px rgba(244,239,230,.05),
+    0 18px 60px rgba(211,160,170,.22),
+    -18px 24px 70px rgba(124,92,255,.16)!important}
+/* caption: no dark rectangular bar — text rides a soft full-width scrim
+   painted by the frame, with room below the descenders */
+.ss2-detail-page .detail-photo-frame::after{
+  content:"";position:absolute;left:0;right:0;bottom:0;height:36%;z-index:1;
+  pointer-events:none;
+  background:linear-gradient(180deg,transparent,rgba(8,6,10,.38) 55%,rgba(8,6,10,.72))!important}
+.ss2-detail-page .detail-photo-caption{
+  z-index:2;left:1.3rem;right:1.3rem;bottom:1.25rem;
+  padding:0;background:none!important;overflow:visible;
+  color:#f4efe6;text-shadow:0 1px 14px rgba(0,0,0,.55)}
+.ss2-detail-page .detail-photo-caption span{opacity:.92}
+.ss2-detail-page .detail-photo-caption strong{
+  line-height:1.18;padding-bottom:.12em;overflow:visible}
+/* copy + story + extras as elegant surfaces over the wash */
+.ss2-detail-page .detail-copy{
+  padding:clamp(1.4rem,2.6vw,2.2rem);
+  border:1px solid var(--ss2-line);border-radius:var(--ss2-r-xl);
+  background:linear-gradient(160deg,
+    color-mix(in srgb,var(--ss2-surface) 84%,transparent),
+    color-mix(in srgb,var(--ss2-surface-2) 66%,transparent));
+  box-shadow:var(--ss2-shadow-lg);
+  backdrop-filter:blur(16px) saturate(1.15);
+  -webkit-backdrop-filter:blur(16px) saturate(1.15)}
+.ss2-detail-page .ss2-story-section,
+.ss2-detail-page .feat-detail-extras .feat-card{
+  background:linear-gradient(160deg,
+    color-mix(in srgb,var(--ss2-surface) 88%,transparent),
+    color-mix(in srgb,var(--ss2-surface-2) 72%,transparent))!important;
+  border:1px solid var(--ss2-line)!important;
+  box-shadow:var(--ss2-shadow-md)!important;
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.ss2-detail-page .profile-facts span{
+  background:color-mix(in srgb,var(--ss2-surface-2) 78%,transparent)}
+/* light theme: ivory veil, softer wash, same warmth */
+html[data-theme="light"] .ss2-detail-page{
+  background:
+    radial-gradient(60rem 34rem at 88% -6%,rgba(180,95,112,.14),transparent 62%),
+    radial-gradient(52rem 32rem at -8% 34%,rgba(101,67,224,.10),transparent 60%),
+    radial-gradient(44rem 26rem at 62% 72%,rgba(185,122,69,.10),transparent 65%),
+    var(--ss2-bg)}
+html[data-theme="light"] .ss2-detail-ambient-photo{
+  filter:blur(72px) saturate(1.2) brightness(1.12);opacity:.42}
+html[data-theme="light"] .ss2-detail-ambient::after{
+  background:linear-gradient(180deg,rgba(246,241,232,.38),rgba(246,241,232,.66) 55%,var(--ss2-bg) 97%)}
+html[data-theme="light"] .ss2-detail-network{opacity:.22}
+html[data-theme="light"] .ss2-detail-page .detail-photo-frame{
+  box-shadow:0 30px 70px rgba(83,58,40,.26),
+    0 16px 54px rgba(180,95,112,.20),
+    -16px 22px 64px rgba(101,67,224,.14)!important}
+@media(max-width:768px){
+  .ss2-detail-ambient{height:min(92vh,44rem)}
+  .ss2-detail-ambient-photo{filter:blur(46px) saturate(1.3) brightness(.74);opacity:.44}
+  html[data-theme="light"] .ss2-detail-ambient-photo{filter:blur(46px) saturate(1.15) brightness(1.1)}
+  .ss2-detail-network{opacity:.2}
+  .ss2-detail-grain{display:none}
+  .ss2-detail-page .detail-copy{margin:1rem 1rem 0;padding:1.25rem 1.15rem;
+    backdrop-filter:none;-webkit-backdrop-filter:none}
+  .ss2-detail-page .ss2-story-section,
+  .ss2-detail-page .feat-detail-extras .feat-card{
+    backdrop-filter:none;-webkit-backdrop-filter:none}
+  .ss2-detail-page .detail-photo-caption{left:1.1rem;right:1.1rem;bottom:1.05rem}
+}
+@media(prefers-reduced-motion:reduce){
+  .ss2-detail-glow{animation:none!important}
+}
+
+/* ===== Swipe deck: single press-drag, hover hint (sir: double-tap nahi,
+   hover karke mouse se swipe) — grab cursor + gentle lift on hover,
+   using the standalone `translate` property so it never fights the
+   inline drag transform. ===== */
+.ss2-deck-card.top{
+  transition:translate .25s ease,box-shadow .25s ease}
+@media(hover:hover) and (pointer:fine){
+  .ss2-deck-card.top:hover{
+    translate:0 -5px;cursor:grab!important;
+    box-shadow:0 38px 84px rgba(0,0,0,.52),0 14px 44px rgba(211,160,170,.18)}
+}
+.ss2-deck-card.top.dragging{translate:0 0;transition:none}
+@media(prefers-reduced-motion:reduce){
+  .ss2-deck-card.top{transition:none}
+  .ss2-deck-card.top:hover{translate:0 0}
+}

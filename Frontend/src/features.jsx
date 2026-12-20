@@ -569,14 +569,20 @@ export function filterProfiles(profiles = [], f = DEFAULT_FILTERS) {
 }
 
 /**
- * Client-side only. onFiltered fires from an effect keyed ONLY on filter state
- * (profiles/onFiltered are read through refs), so a parent storing the result
- * in state can never loop. Parent note: pass the SOURCE list as `profiles`,
- * not the filtered result; if profiles load async after mount, remount with
- * key={profiles.length} (or the user touching any filter re-applies instantly).
+ * Client-side only, draft-then-apply: editing a field only changes the
+ * DRAFT; the deck/grid update when "Apply filters" is clicked (or Enter).
+ * Reset clears the draft AND applies immediately. onFiltered fires from an
+ * effect keyed ONLY on the APPLIED filters (profiles/onFiltered are read
+ * through refs), so a parent storing the result in state can never loop.
+ * Parent note: pass the SOURCE list as `profiles`, not the filtered result;
+ * if profiles load async after mount, remount with key={profiles.length}.
  */
 export function AdvancedFilters({ profiles = [], onFiltered, initialFilters }) {
-  const [filters, setFilters] = useState({ ...DEFAULT_FILTERS, ...(initialFilters || {}) });
+  const initial = { ...DEFAULT_FILTERS, ...(initialFilters || {}) };
+  const [draft, setDraft] = useState(initial);
+  const [applied, setApplied] = useState(initial);
+  const [open, setOpen] = useState(true);
+  const [feedback, setFeedback] = useState("");
   const profilesRef = useRef(profiles);
   profilesRef.current = profiles;
   const onFilteredRef = useRef(onFiltered);
@@ -584,81 +590,153 @@ export function AdvancedFilters({ profiles = [], onFiltered, initialFilters }) {
   const [matchCount, setMatchCount] = useState(null);
 
   useEffect(() => {
-    const filtered = filterProfiles(profilesRef.current || [], filters);
+    const filtered = filterProfiles(profilesRef.current || [], applied);
     setMatchCount(filtered.length);
     onFilteredRef.current?.(filtered);
-  }, [filters]);
+  }, [applied]);
 
   const cities = useMemo(
     () => [...new Set(profiles.map((p) => p.city).filter(Boolean))].sort(), [profiles]);
   const religions = useMemo(
     () => [...new Set(profiles.map((p) => p.religion).filter(Boolean))].sort(), [profiles]);
-  const set = (key) => (e) => setFilters((prev) => ({ ...prev, [key]: e.target.value }));
-  const active = Object.entries(filters).some(([k, v]) => v !== DEFAULT_FILTERS[k]);
+  const set = (key) => (e) => {
+    setFeedback("");
+    setDraft((prev) => ({ ...prev, [key]: e.target.value }));
+  };
+  const pendingCount = Object.keys(DEFAULT_FILTERS)
+    .filter((k) => String(draft[k] ?? "") !== String(applied[k] ?? "")).length;
+  const activeCount = Object.entries(applied)
+    .filter(([k, v]) => String(v ?? "") !== String(DEFAULT_FILTERS[k] ?? "")).length;
+  const draftActive = Object.entries(draft)
+    .some(([k, v]) => String(v ?? "") !== String(DEFAULT_FILTERS[k] ?? ""));
+  const draftMatchCount = useMemo(
+    () => filterProfiles(profiles || [], draft).length, [profiles, draft]);
+
+  const applyFilters = () => {
+    if (pendingCount === 0) { setOpen(false); return; }
+    setApplied({ ...draft });
+    setOpen(false);
+    setFeedback(`Filters applied — ${draftMatchCount} match${draftMatchCount === 1 ? "" : "es"} in your deck below.`);
+    // Bring the updated deck/grid into view so the result is obvious.
+    requestAnimationFrame(() => {
+      document.getElementById("matches")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
+  const resetFilters = () => {
+    setDraft({ ...DEFAULT_FILTERS });
+    setApplied({ ...DEFAULT_FILTERS });
+    setFeedback(`Filters reset — showing all ${profiles.length} profiles.`);
+  };
 
   return (
-    <section className="feat-card" aria-label="Advanced filters">
+    <section className="feat-card feat-filters" aria-label="Advanced filters">
       <div className="feat-row-between">
         <div>
           <p className="feat-eyebrow"><SlidersHorizontal size={12} /> Discover filters</p>
           <h3>Find your kind of person.</h3>
         </div>
-        <span className="feat-count-pill">
-          {matchCount == null ? `${profiles.length} profiles` : `${matchCount} match${matchCount === 1 ? "" : "es"}`}
-        </span>
+        <div className="feat-row">
+          {pendingCount > 0 && (
+            <span className="feat-count-pill feat-pill-pending" role="status">
+              {pendingCount} change{pendingCount === 1 ? "" : "s"} pending
+            </span>
+          )}
+          {activeCount > 0 && (
+            <span className="feat-count-pill">{activeCount} active</span>
+          )}
+          <span className="feat-count-pill">
+            {matchCount == null ? `${profiles.length} profiles` : `${matchCount} match${matchCount === 1 ? "" : "es"}`}
+          </span>
+        </div>
       </div>
-      <div className="feat-filter-grid">
-        <div className="feat-field">
-          <label htmlFor="feat-age-min">Age range</label>
-          <div className="feat-range-row">
-            <input id="feat-age-min" className="feat-input" type="number" min="18" max="80"
-              placeholder="Min" value={filters.ageMin} onChange={set("ageMin")} />
-            <span className="feat-muted">–</span>
-            <input className="feat-input" type="number" min="18" max="80" aria-label="Maximum age"
-              placeholder="Max" value={filters.ageMax} onChange={set("ageMax")} />
+
+      {!open && (
+        <div className="feat-filter-summary">
+          <p className="feat-muted" role="status" aria-live="polite">
+            {feedback || (activeCount > 0
+              ? `${activeCount} filter${activeCount === 1 ? "" : "s"} active — ${matchCount ?? profiles.length} matches below.`
+              : "No filters active — showing everyone.")}
+          </p>
+          <div className="feat-row">
+            <button type="button" className="feat-btn feat-btn-ghost" aria-expanded={open}
+              onClick={() => { setDraft({ ...applied }); setFeedback(""); setOpen(true); }}>
+              <SlidersHorizontal size={15} />Edit filters
+            </button>
+            {(activeCount > 0 || pendingCount > 0) && (
+              <button type="button" className="feat-btn feat-btn-ghost" onClick={resetFilters}>
+                <X size={15} />Reset filters
+              </button>
+            )}
           </div>
         </div>
-        <div className="feat-field">
-          <label htmlFor="feat-height">Min height (cm)</label>
-          <input id="feat-height" className="feat-input" type="number" min="120" max="220"
-            placeholder="e.g. 165" value={filters.minHeightCm} onChange={set("minHeightCm")} />
-        </div>
-        <div className="feat-field">
-          <label htmlFor="feat-income">Min income (₹ LPA)</label>
-          <input id="feat-income" className="feat-input" type="number" min="0"
-            placeholder="e.g. 15" value={filters.minIncomeLpa} onChange={set("minIncomeLpa")} />
-        </div>
-        <div className="feat-field">
-          <label htmlFor="feat-city">City</label>
-          <select id="feat-city" className="feat-select" value={filters.city} onChange={set("city")}>
-            <option value="">All cities</option>
-            {cities.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-        </div>
-        <div className="feat-field">
-          <label htmlFor="feat-religion">Religion</label>
-          <select id="feat-religion" className="feat-select" value={filters.religion} onChange={set("religion")}>
-            <option value="">All religions</option>
-            {religions.map((r) => <option key={r} value={r}>{r}</option>)}
-          </select>
-        </div>
-        <div className="feat-field">
-          <label htmlFor="feat-manglik">Manglik</label>
-          <select id="feat-manglik" className="feat-select" value={filters.manglik} onChange={set("manglik")}>
-            <option value="any">Any</option>
-            <option value="non-manglik">Non-Manglik</option>
-            <option value="manglik">Manglik</option>
-            <option value="partial">Partial Manglik</option>
-          </select>
-        </div>
-      </div>
-      <div className="feat-row" style={{ marginTop: "1rem" }}>
-        <button type="button" className="feat-btn feat-btn-ghost" disabled={!active}
-          onClick={() => setFilters({ ...DEFAULT_FILTERS })}>
-          <X size={15} />Reset filters
-        </button>
-        <span className="feat-muted">Manglik status as shared on the profile.</span>
-      </div>
+      )}
+
+      {open && (
+        <form onSubmit={(e) => { e.preventDefault(); applyFilters(); }}>
+          <div className="feat-filter-grid">
+            <div className="feat-field">
+              <label htmlFor="feat-age-min">Age range</label>
+              <div className="feat-range-row">
+                <input id="feat-age-min" className="feat-input" type="number" min="18" max="80"
+                  placeholder="Min" value={draft.ageMin} onChange={set("ageMin")} />
+                <span className="feat-muted">–</span>
+                <input className="feat-input" type="number" min="18" max="80" aria-label="Maximum age"
+                  placeholder="Max" value={draft.ageMax} onChange={set("ageMax")} />
+              </div>
+            </div>
+            <div className="feat-field">
+              <label htmlFor="feat-height">Min height (cm)</label>
+              <input id="feat-height" className="feat-input" type="number" min="120" max="220"
+                placeholder="e.g. 165" value={draft.minHeightCm} onChange={set("minHeightCm")} />
+            </div>
+            <div className="feat-field">
+              <label htmlFor="feat-income">Min income (₹ LPA)</label>
+              <input id="feat-income" className="feat-input" type="number" min="0"
+                placeholder="e.g. 15" value={draft.minIncomeLpa} onChange={set("minIncomeLpa")} />
+            </div>
+            <div className="feat-field">
+              <label htmlFor="feat-city">City</label>
+              <select id="feat-city" className="feat-select" value={draft.city} onChange={set("city")}>
+                <option value="">All cities</option>
+                {cities.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+            <div className="feat-field">
+              <label htmlFor="feat-religion">Religion</label>
+              <select id="feat-religion" className="feat-select" value={draft.religion} onChange={set("religion")}>
+                <option value="">All religions</option>
+                {religions.map((r) => <option key={r} value={r}>{r}</option>)}
+              </select>
+            </div>
+            <div className="feat-field">
+              <label htmlFor="feat-manglik">Manglik</label>
+              <select id="feat-manglik" className="feat-select" value={draft.manglik} onChange={set("manglik")}>
+                <option value="any">Any</option>
+                <option value="non-manglik">Non-Manglik</option>
+                <option value="manglik">Manglik</option>
+                <option value="partial">Partial Manglik</option>
+              </select>
+            </div>
+          </div>
+          <div className="feat-filter-actions">
+            <button type="submit" className="feat-btn feat-btn-gold feat-apply-btn"
+              disabled={pendingCount === 0}
+              aria-label={pendingCount > 0 ? `Apply filters, ${pendingCount} pending changes` : "Apply filters"}>
+              <Check size={16} />
+              Apply filters{pendingCount > 0 ? ` (${pendingCount})` : ""}
+            </button>
+            <button type="button" className="feat-btn feat-btn-ghost"
+              disabled={!draftActive && activeCount === 0} onClick={resetFilters}>
+              <X size={15} />Reset filters
+            </button>
+            <span className="feat-muted" role="status" aria-live="polite">
+              {feedback || (pendingCount > 0
+                ? `${pendingCount} change${pendingCount === 1 ? "" : "s"} not applied yet — would match ${draftMatchCount}. Tap Apply filters to update your deck.`
+                : "Changes apply only when you tap Apply filters. Manglik status as shared on the profile.")}
+            </span>
+          </div>
+        </form>
+      )}
     </section>
   );
 }
