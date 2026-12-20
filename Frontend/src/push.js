@@ -50,7 +50,7 @@ async function getRegistration() {
     if (!registration) {
       // pwa.js registers only in production; if the user explicitly enables
       // notifications before/without that, register here so push still works.
-      registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      registration = await navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" });
     }
     // serviceWorker.ready never resolves if nothing is registered — race it.
     const ready = await Promise.race([
@@ -102,13 +102,27 @@ export async function getPushState() {
   };
 }
 
+function keyToBase64Url(buffer) {
+  if (!buffer) return undefined;
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  bytes.forEach((byte) => { binary += String.fromCharCode(byte); });
+  return window.btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
 function subscriptionPayload(profileId, subscription) {
   const json = subscription.toJSON();
+  // Exact key names the backend DTO expects: keys.p256dh / keys.auth.
+  // Fall back to getKey() if toJSON() ever omits them — a missing key means
+  // the server cannot encrypt the payload and the phone shows a generic
+  // notification instead of sender name + message.
+  const p256dh = json.keys?.p256dh || keyToBase64Url(subscription.getKey?.("p256dh"));
+  const auth = json.keys?.auth || keyToBase64Url(subscription.getKey?.("auth"));
   return {
     profileId: Number(profileId),
     subscription: {
-      endpoint: json.endpoint,
-      keys: { p256dh: json.keys?.p256dh, auth: json.keys?.auth },
+      endpoint: json.endpoint || subscription.endpoint,
+      keys: { p256dh, auth },
     },
   };
 }
