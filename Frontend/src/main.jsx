@@ -23,6 +23,7 @@ import InstallPrompt from "./InstallPrompt";
 import { registerServiceWorker } from "./pwa";
 import NotificationPrompt, { NotificationToast } from "./NotificationPrompt";
 import { syncPushSubscription, showLocalNotification } from "./push";
+import "./mobile.css"; // last: mobile UX/perf layer wins ties
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ?? "https://soulsync-ai-8hyt.onrender.com/api";
@@ -193,13 +194,16 @@ const fallbackProfiles = [
 
 function CinematicIntro() {
   const [visible, setVisible] = useState(() => {
-    try { return !window.sessionStorage.getItem("soulsync-intro-seen"); }
-    catch { return true; }
+    try {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+      return !window.sessionStorage.getItem("soulsync-intro-seen");
+    } catch { return true; }
   });
   useEffect(() => {
     if (!visible) return undefined;
     try { window.sessionStorage.setItem("soulsync-intro-seen", "1"); } catch {}
-    const timer = window.setTimeout(() => setVisible(false), 3600);
+    const isPhone = window.matchMedia("(max-width: 979px)").matches;
+    const timer = window.setTimeout(() => setVisible(false), isPhone ? 2550 : 3600);
     return () => window.clearTimeout(timer);
   }, [visible]);
   if (!visible) return null;
@@ -295,7 +299,7 @@ function CinematicFX() {
     // Gold dust canvas
     const canvas = canvasRef.current;
     let dustRaf = 0;
-    if (canvas && !reduced) {
+    if (canvas && !reduced && fine && innerWidth > 979) {
       const ctx = canvas.getContext("2d");
       let W, H, parts = [];
       const resize = () => {
@@ -308,6 +312,7 @@ function CinematicFX() {
       };
       resize(); addEventListener("resize", resize);
       const tick = () => {
+        if (document.hidden) { dustRaf = requestAnimationFrame(tick); return; }
         ctx.clearRect(0, 0, W, H);
         for (const p of parts) {
           p.y -= p.s; p.drift += 0.004; p.x += Math.sin(p.drift) * 0.25;
@@ -1314,6 +1319,8 @@ function LoginScreen({ onLogin, onSignup, status, error, isLoading }) {
       <section className="login-visual">
         <img
           src={LOGIN_HERO_PHOTO}
+          srcSet={`${LOGIN_HERO_PHOTO.replace("w=1800", "w=800")} 800w, ${LOGIN_HERO_PHOTO} 1800w`}
+          sizes="(max-width: 979px) 100vw, 60vw"
           alt="Indian bride and groom smiling at their wedding"
         />
         <div className="login-brand-lockup">

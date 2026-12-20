@@ -1,0 +1,342 @@
+/* SoulSync — Mobile UX + performance layer (imported LAST, wins ties).
+   Fixes sir's 2026-12-20 phone report: eyebrow cut at top edge, clumsy/
+   overlapping phone layout, stuttering opening title sequence.
+   Strategy: safe-area padding, no fixed letterbox bars on phones, compact
+   type scale, single-column grids, 44px+ tap targets, and on small/coarse
+   screens NO backdrop-blur stacks, grain, particles, filter animations —
+   transform/opacity only. Desktop cinematic look untouched. */
+
+html, body { overflow-x: clip; }
+img, video { max-width: 100%; }
+*, *::before, *::after { box-sizing: border-box; }
+
+/* ---------- Opening title: smooth everywhere (transform/opacity) ---------- */
+.intro-title span { will-change: transform, opacity; }
+.intro-curtain, .intro-center { will-change: transform; }
+.cinematic-intro { will-change: opacity; }
+
+@media (max-width: 979px) {
+  /* Kill the expensive layers that made phones stutter/overlap */
+  body::after { display: none !important; }              /* animated grain */
+  body::before { display: none !important; }             /* fixed vignette */
+  .gold-dust, .cursor-glow { display: none !important; } /* canvas particles */
+  .login-page::before, .login-page::after { display: none !important; } /* letterbox bars covering eyebrow */
+
+  .login-panel, .login-brand-lockup, .login-proof-strip, .login-status,
+  .auth-tabs, .secondary-button, input, select, textarea,
+  .top-nav, .profile-dropdown, .metric, .info-block, .score-row,
+  .ai-narrative, .recommendation, .profile-signature,
+  .assistant-popover, .person-chat-popover, .request-center, .report-panel,
+  .profile-modal, .edit-profile-modal, .grand-backdrop, .modal-overlay,
+  .feat-card, .feat-menu, .feat-panel, .feat-toast,
+  .soulsync-install-prompt, .soulsync-push-prompt, .soulsync-push-toast,
+  .image-chip, .score-chip, .signature-chips span, .profile-facts span,
+  .pol-error-card, .pol-skeleton-card, .pol-btn-ghost {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  /* No filter/blur animations, no ken-burns/dust drift on phones */
+  .login-visual img, .login-visual::before, .dashboard-hero::before,
+  .detail-photo, .brand-mark, .score-pill, .assistant-avatar {
+    animation: none !important;
+  }
+  .login-visual { transform: none !important; transition: none !important; }
+  .login-visual img { filter: saturate(1.05) brightness(0.72); }
+  .login-photo-caption, .login-brand-lockup, .dashboard-hero h1,
+  .detail-copy h1, .detail-copy h2 { transform: none !important; transition: none !important; }
+  .login-page, main:not(.login-page), .detail-hero, .bio-section {
+    animation: mobile-view-in 0.45s ease-out backwards !important;
+  }
+  @keyframes mobile-view-in { from { opacity: 0; } to { opacity: 1; } }
+  .login-panel, .login-panel > *, .dashboard-hero > div > *,
+  .detail-photo-frame, .detail-copy, .chat-bubble {
+    animation: mobile-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards !important;
+  }
+  .login-panel > *:nth-child(2) { animation-delay: 0.05s !important; }
+  .login-panel > *:nth-child(3) { animation-delay: 0.1s !important; }
+  .login-panel > *:nth-child(4) { animation-delay: 0.15s !important; }
+  .login-panel > *:nth-child(5) { animation-delay: 0.2s !important; }
+  @keyframes mobile-rise {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: none; }
+  }
+  .fx-reveal { opacity: 0; transform: translateY(22px); filter: none !important; }
+  .fx-reveal.in-view {
+    opacity: 1; transform: none; filter: none !important;
+    transition: opacity 0.55s ease, transform 0.65s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    transition-delay: 0s !important;
+  }
+  .match-card, .metric, .detail-photo-frame {
+    transform: none !important; transition: border-color 0.3s ease !important;
+  }
+  .match-card:hover, .metric:hover, .info-block:hover, .score-row:hover,
+  .conversation-row:hover, .request-item:hover { transform: none !important; }
+  .match-card::after, .match-image-wrap::before { display: none !important; }
+  .match-card img { transition: none !important; }
+  .match-card:hover img { transform: none !important; }
+  .dashboard-hero > div { transform: none !important; opacity: 1 !important; }
+
+  /* ---------- Intro: light, fast, no blur/sweep jank ---------- */
+  .cinematic-intro { animation: intro-exit 0.55s ease-out 1.95s forwards !important; }
+  .intro-curtain { height: 9vh; box-shadow: none; }
+  .intro-curtain-top { animation: curtain-up 0.8s cubic-bezier(0.22, 1, 0.36, 1) 1.75s forwards !important; }
+  .intro-curtain-bottom { animation: curtain-down 0.8s cubic-bezier(0.22, 1, 0.36, 1) 1.75s forwards !important; }
+  .intro-center { animation: none !important; padding: 0 1rem; max-width: 100vw; }
+  .intro-kicker {
+    font-size: 0.62rem; letter-spacing: 0.34em; text-indent: 0.34em;
+    margin-bottom: 1.1rem; animation-duration: 0.7s !important;
+  }
+  .intro-title { font-size: clamp(2.6rem, 13.5vw, 4.6rem); letter-spacing: 0.03em; }
+  .intro-title span {
+    filter: none !important;
+    background: linear-gradient(180deg, #fff8e6 0%, var(--gold-2) 42%, var(--gold) 68%, #8a6425 100%);
+    background-size: auto;
+    -webkit-background-clip: text; background-clip: text;
+    animation: mobile-intro-letter 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+  }
+  .intro-title span:nth-child(1) { animation-delay: 0.05s !important; }
+  .intro-title span:nth-child(2) { animation-delay: 0.11s !important; }
+  .intro-title span:nth-child(3) { animation-delay: 0.17s !important; }
+  .intro-title span:nth-child(4) { animation-delay: 0.23s !important; }
+  .intro-title span:nth-child(5) { animation-delay: 0.29s !important; }
+  .intro-title span:nth-child(6) { animation-delay: 0.35s !important; }
+  .intro-title span:nth-child(7) { animation-delay: 0.41s !important; }
+  .intro-title span:nth-child(8) { animation-delay: 0.47s !important; }
+  @keyframes mobile-intro-letter {
+    from { opacity: 0; transform: translateY(0.28em); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .intro-rule { margin: 1.3rem auto 1rem; animation-duration: 0.9s !important; animation-delay: 0.75s !important; }
+  .intro-tagline { font-size: 1rem; animation-duration: 0.8s !important; animation-delay: 0.95s !important; }
+  .intro-skip { bottom: calc(12vh + env(safe-area-inset-bottom, 0px)); animation-delay: 1.2s !important; }
+}
+
+@media (max-width: 640px) {
+  /* ---------- Landing / login: clean single column, safe top ---------- */
+  .login-page { min-height: 100dvh; overflow-y: auto !important; }
+  .login-visual { position: fixed !important; inset: 0; height: 100dvh; }
+  .login-visual img { object-position: center 22%; }
+  .login-visual::after {
+    background: linear-gradient(180deg, rgba(5,2,3,0.62) 0%, rgba(5,2,3,0.82) 46%, rgba(5,2,3,0.96) 100%) !important;
+  }
+  /* Duplicate hero copy caused the overlap mess on phones — panel says it all */
+  .login-photo-caption, .login-brand-lockup { display: none !important; }
+
+  .login-panel {
+    width: 100% !important; margin: 0 !important;
+    min-height: 100dvh !important; height: auto !important; max-height: none !important;
+    overflow: visible !important; border-radius: 0 !important; border: 0 !important;
+    background: linear-gradient(180deg, rgba(10,4,6,0.42), rgba(6,3,4,0.88) 38%, rgba(6,3,4,0.97)) !important;
+    box-shadow: none !important; gap: 1rem !important;
+    padding: calc(env(safe-area-inset-top, 0px) + 1.6rem) 1.25rem
+             calc(env(safe-area-inset-bottom, 0px) + 1.5rem) !important;
+  }
+  .login-panel-header { display: grid; gap: 0.7rem; }
+  .login-panel .eyebrow {
+    margin: 0; font-size: 0.64rem !important; letter-spacing: 0.3em !important;
+    line-height: 1.5; flex-wrap: wrap;
+  }
+  .login-panel .eyebrow::after { width: 2rem; }
+  .login-panel h1 {
+    margin: 0; max-width: 100% !important;
+    font-size: clamp(2.3rem, 10.5vw, 2.95rem) !important; line-height: 1.1 !important;
+  }
+  .login-panel-header .intro-text { margin: 0; font-size: 0.95rem; line-height: 1.55; }
+
+  .login-proof-strip { border-radius: 16px !important; }
+  .login-proof-strip div { padding: 0.75rem 0.7rem !important; min-width: 0; }
+  .login-proof-strip div + div { padding-left: 0.7rem !important; }
+  .login-proof-strip strong { font-size: 1.4rem !important; line-height: 1.1; }
+  .login-proof-strip span {
+    font-size: 0.56rem !important; letter-spacing: 0.1em !important;
+    line-height: 1.45; margin-top: 0.3rem; overflow-wrap: anywhere;
+  }
+  .login-status { margin: 0; padding: 0.55rem 0.9rem; font-size: 0.85rem; width: fit-content; max-width: 100%; }
+  .form-error { margin: 0; }
+
+  .private-access { gap: 0.85rem; }
+  .private-access-heading { align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+  .private-access-heading span { font-size: 1.3rem !important; }
+  .private-access-heading small { font-size: 0.62rem; letter-spacing: 0.14em; text-transform: uppercase; }
+  .auth-tabs { padding: 0.28rem !important; }
+  .tab-button { min-height: 3rem; font-size: 0.78rem; }
+  .auth-form { display: grid; gap: 0.85rem; }
+  .form-row { grid-template-columns: 1fr !important; gap: 0.85rem; }
+  .floating-input { margin-bottom: 0; }
+  .floating-input input, .login-field select,
+  .auth-form input, .auth-form select, .auth-form textarea {
+    min-height: 3.4rem; font-size: 16px !important; /* 16px = no iOS auto-zoom */
+  }
+  .login-panel .auth-form .primary-button {
+    position: sticky; bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem);
+    min-height: 3.5rem; font-size: 1rem; z-index: 3;
+  }
+  .form-hint { text-align: center; line-height: 1.5; overflow-wrap: anywhere; }
+  .premium-photo-card, .compact-upload { max-width: 100%; }
+
+  /* ---------- Nav ---------- */
+  .top-nav {
+    padding: calc(env(safe-area-inset-top, 0px) + 0.6rem) 0.9rem 0.6rem !important;
+    gap: 0.45rem 0.6rem !important;
+    background: rgba(8,4,5,0.96) !important;
+  }
+  .brand-button { min-height: 2.75rem; min-width: 0; }
+  .nav-links {
+    display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+    gap: 1.1rem !important; padding-bottom: 0.15rem;
+    -webkit-overflow-scrolling: touch;
+  }
+  .nav-links::-webkit-scrollbar { display: none; }
+  .nav-links button, .nav-links a { flex: none; min-height: 2.75rem; display: inline-flex; align-items: center; }
+  .nav-links button:hover, .nav-links a:hover { letter-spacing: 0.16em; }
+  .nav-request-button { min-height: 2.75rem !important; }
+  .nav-profile { min-height: 2.75rem; min-width: 0; }
+  .profile-dropdown {
+    position: fixed !important;
+    top: calc(env(safe-area-inset-top, 0px) + 4.2rem) !important;
+    right: 0.75rem !important; left: auto !important;
+    width: min(20rem, calc(100vw - 1.5rem)) !important;
+    max-height: calc(100dvh - 5.5rem); overflow-y: auto;
+    background: rgba(16,8,11,0.98) !important;
+  }
+  .dropdown-item { min-height: 2.9rem; }
+
+  /* ---------- Dashboard ---------- */
+  .dashboard-hero {
+    min-height: 0 !important;
+    padding: 2.4rem 1.25rem 2.6rem !important;
+    background-position: center 24% !important;
+  }
+  .dashboard-hero .eyebrow, .section-heading .eyebrow, .detail-copy .eyebrow {
+    font-size: 0.62rem !important; letter-spacing: 0.28em !important; flex-wrap: wrap; line-height: 1.5;
+  }
+  .dashboard-hero h1 { font-size: clamp(2.15rem, 9.5vw, 2.7rem) !important; max-width: 100% !important; margin: 0.6rem 0; }
+  .dashboard-hero .intro-text { font-size: 0.95rem; line-height: 1.55; }
+  .hero-stats { grid-template-columns: 1fr !important; gap: 0.8rem !important; margin-top: 1.6rem; }
+  .metric { padding: 1.05rem 1.15rem !important; border-radius: 16px !important; }
+  .metric strong { font-size: 1.9rem !important; }
+  .cinema-marquee { padding: 0.8rem 0; }
+  .cinema-marquee-track { font-size: 0.85rem; animation-duration: 26s; }
+
+  .feat-dashboard-tools, .feat-detail-extras { padding: 1rem 1.25rem; gap: 0.9rem; }
+  .feat-card { padding: 1rem; border-radius: 16px; }
+  .feat-filter-grid { grid-template-columns: 1fr 1fr; gap: 0.7rem; }
+  .feat-input, .feat-select { min-height: 2.9rem; font-size: 16px; }
+  .feat-btn { min-height: 2.75rem; }
+  .feat-icon-btn { width: 2.75rem; height: 2.75rem; }
+  .feat-menu, .feat-panel {
+    position: fixed !important; left: 0.75rem !important; right: 0.75rem !important;
+    top: calc(env(safe-area-inset-top, 0px) + 4.5rem) !important; width: auto !important;
+    max-height: 70dvh; overflow-y: auto;
+    background: rgba(18,8,12,0.98) !important;
+  }
+  .feat-people { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .feat-person img { height: 6.5rem; }
+  .feat-bar-row { grid-template-columns: 5.6rem 1fr auto; gap: 0.5rem; font-size: 0.78rem; }
+  .feat-biodata-head { flex-direction: column; align-items: flex-start; gap: 0.7rem; }
+  .feat-biodata-table th, .feat-biodata-table td { padding: 0.55rem 0.75rem; overflow-wrap: anywhere; }
+  .feat-toast {
+    left: 0.75rem; right: 0.75rem; transform: none; width: auto;
+    top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+    background: rgba(26,11,16,0.97);
+  }
+
+  .match-section { padding: 2.6rem 1.25rem 3.5rem !important; }
+  .section-heading { margin-bottom: 1.6rem; }
+  .section-heading h2, .section-heading h3 {
+    font-size: clamp(1.9rem, 8.5vw, 2.4rem) !important; max-width: 100% !important;
+  }
+  .match-grid { grid-template-columns: 1fr !important; gap: 1.4rem !important; }
+  .match-card { border-radius: 20px !important; }
+  .match-card img { aspect-ratio: 4 / 3.6 !important; width: 100%; object-fit: cover; }
+  .match-card-body { padding: 1.15rem !important; gap: 0.8rem !important; }
+  .match-title-row { gap: 0.75rem; align-items: flex-start; }
+  .match-title-row h3 { font-size: 1.55rem !important; overflow-wrap: anywhere; }
+  .score-pill { width: 3rem; height: 3rem; font-size: 0.9rem; }
+  .card-actions { grid-template-columns: 1fr 1fr; gap: 0.7rem; }
+  .card-actions .primary-button, .card-actions .secondary-button { min-height: 3rem; width: 100%; }
+  .pol-skeletons { grid-template-columns: 1fr; }
+
+  /* ---------- Profile detail ---------- */
+  .detail-hero { padding: 1.4rem 1.25rem 2.2rem !important; }
+  .detail-layout { grid-template-columns: 1fr !important; gap: 1.4rem; }
+  .detail-photo-frame { border-radius: 20px !important; }
+  .detail-photo { aspect-ratio: 4 / 4.2 !important; width: 100%; object-fit: cover; }
+  .detail-copy h1, .detail-copy h2 { font-size: clamp(2.1rem, 9.5vw, 2.7rem) !important; overflow-wrap: anywhere; }
+  .profile-facts, .signature-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .detail-copy .primary-button, .detail-copy .secondary-button { min-height: 3.1rem; }
+  .bio-section { padding: 2.4rem 1.25rem 3.5rem !important; grid-template-columns: 1fr !important; gap: 1rem; }
+  .info-block, .score-row, .ai-narrative, .recommendation, .profile-signature {
+    padding: 1.1rem !important; border-radius: 16px !important; overflow-wrap: anywhere;
+  }
+
+  /* ---------- Modals / chat / requests: bottom sheets, safe areas ---------- */
+  .grand-backdrop { padding: 0 !important; place-items: end center !important; background: rgba(3,1,2,0.8); }
+  .grand-backdrop > .assistant-popover,
+  .grand-backdrop > .person-chat-popover,
+  .grand-backdrop > .request-center {
+    width: 100% !important; height: 92dvh !important; max-height: 92dvh !important;
+    border-radius: 24px 24px 0 0 !important;
+    background: linear-gradient(165deg, rgba(38,16,22,0.98), rgba(9,4,6,1)) !important;
+    animation: mobile-sheet 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards !important;
+  }
+  @keyframes mobile-sheet { from { opacity: 0; transform: translateY(36px); } to { opacity: 1; transform: none; } }
+  .assistant-chat-header, .person-chat-header { padding: 1rem 1.1rem !important; gap: 0.75rem; }
+  .assistant-chat-header h3, .person-chat-header h3, .request-center h3 { font-size: 1.45rem; }
+  .assistant-avatar { width: 3rem !important; height: 3rem !important; flex: none; }
+  .assistant-close { min-height: 2.75rem; }
+  .chat-window, .person-chat-window { padding: 1rem !important; }
+  .chat-bubble, .person-message { max-width: 88%; overflow-wrap: anywhere; }
+  .assistant-form, .person-chat-form {
+    padding: 0.85rem 1rem calc(env(safe-area-inset-bottom, 0px) + 0.9rem) !important; gap: 0.6rem;
+  }
+  .assistant-form textarea, .person-chat-form textarea { font-size: 16px !important; min-height: 3.2rem; }
+  .assistant-actions { flex-wrap: wrap; gap: 0.6rem; }
+  .assistant-actions .primary-button, .assistant-actions .secondary-button { min-height: 2.9rem; flex: 1 1 auto; }
+  .conversation-row, .request-item { min-height: 3.4rem; }
+  .grand-backdrop > .request-center { padding: 1.1rem !important; overflow-y: auto; }
+
+  .modal-overlay { padding: 0 !important; align-items: flex-end !important; background: rgba(3,1,2,0.82) !important; }
+  .edit-profile-modal {
+    width: 100% !important; max-height: 94dvh !important;
+    border-radius: 24px 24px 0 0 !important;
+    padding: 1.3rem 1.15rem calc(env(safe-area-inset-bottom, 0px) + 1.3rem) !important;
+    background: linear-gradient(165deg, rgba(38,16,22,0.98), rgba(9,4,6,1)) !important;
+    animation: mobile-sheet 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards !important;
+  }
+  .edit-profile-modal .grid-2 { grid-template-columns: 1fr !important; }
+  .edit-profile-modal input, .edit-profile-modal select, .edit-profile-modal textarea {
+    min-height: 3.1rem; font-size: 16px !important;
+  }
+  .edit-profile-modal .modal-footer { flex-direction: column-reverse; }
+  .edit-profile-modal .save-btn, .edit-profile-modal .cancel-btn { width: 100%; min-height: 3.2rem; }
+  .edit-profile-modal .close-btn { width: 2.75rem; height: 2.75rem; }
+
+  /* ---------- Prompts: never cover the whole screen / overlap CTA ---------- */
+  .soulsync-install-prompt, .soulsync-push-prompt, .soulsync-push-toast {
+    width: calc(100vw - 1.5rem); max-width: calc(100vw - 1.5rem);
+    background: rgba(26,11,16,0.97);
+  }
+  .soulsync-push-prompt, .soulsync-push-toast {
+    top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+  }
+  .soulsync-install-prompt { bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem); }
+  .soulsync-install-button, .soulsync-push-button { min-height: 2.75rem; }
+  .soulsync-install-dismiss, .soulsync-push-dismiss { width: 2.75rem; height: 2.75rem; flex: none; }
+}
+
+@media (max-width: 380px) {
+  .login-panel { padding-left: 1.05rem !important; padding-right: 1.05rem !important; }
+  .login-proof-strip div { padding: 0.65rem 0.55rem !important; }
+  .feat-filter-grid { grid-template-columns: 1fr; }
+  .card-actions { grid-template-columns: 1fr; }
+  .intro-title { font-size: 12.5vw; }
+}
+
+/* Reduced motion: intro gone, everything instant (JS also skips intro) */
+@media (prefers-reduced-motion: reduce) {
+  .cinematic-intro { display: none !important; }
+  .fx-reveal { opacity: 1 !important; transform: none !important; filter: none !important; }
+  .cinema-marquee-track { animation: none !important; }
+}
