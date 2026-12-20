@@ -849,3 +849,55 @@ main { background: #070304; }
 @media (prefers-reduced-motion: reduce) {
   .modal-overlay, .edit-profile-modal { animation: none !important; }
 }
+
+/* ===== Login/signup panel must ALWAYS scroll to the submit button =====
+   Root cause: panel was flex-column, height capped at 100dvh, children
+   default flex-shrink:1 + auto top/bottom margins, so tall signup form
+   compressed/clipped instead of overflowing — no scroll, button hidden.
+   Fix: children never shrink, no auto-margin centering trap, panel is a
+   real scroll container with elegant scrollbar + sticky submit button,
+   and the page itself can scroll as a fallback. */
+.login-page { overflow-y: auto !important; overflow-x: hidden !important; }
+.login-visual { position: fixed !important; inset: 0; height: 100dvh; }
+.login-panel {
+  height: 100dvh !important; min-height: 0 !important; max-height: 100dvh !important;
+  overflow-y: auto !important; overflow-x: hidden !important;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  justify-content: flex-start !important; scroll-padding-bottom: 6rem;
+  scrollbar-width: thin; scrollbar-color: rgba(217,179,108,.55) transparent;
+}
+.login-panel::-webkit-scrollbar { width: 6px; }
+.login-panel::-webkit-scrollbar-thumb { background: rgba(217,179,108,.5); border-radius: 999px; }
+.login-panel::-webkit-scrollbar-track { background: transparent; }
+.login-panel > * { flex: 0 0 auto !important; }
+.login-panel > *:first-child { margin-top: 0 !important; }
+.login-panel > *:last-child { margin-bottom: 0 !important; }
+.login-panel .auth-form { flex: 0 0 auto !important; }
+.login-panel .auth-form > * { flex: 0 0 auto !important; }
+/* submit button always reachable: sticks to panel bottom while scrolling */
+.login-panel .auth-form .primary-button {
+  position: sticky; bottom: 0.75rem; z-index: 3; width: 100%;
+  margin-top: 0.5rem; padding-block: 1rem;
+  box-shadow: 0 18px 44px rgba(0,0,0,.65), 0 14px 38px rgba(217,179,108,.4);
+}
+/* short desktop screens: compact so login fits, signup scrolls gracefully */
+@media (max-height: 920px) and (min-width: 980px) {
+  .login-panel { padding-top: 1.6rem !important; padding-bottom: 1.4rem !important; gap: .7rem !important; }
+  .login-panel h1 { font-size: clamp(2.2rem, 3.2vw, 3.1rem) !important; }
+  .login-proof-strip div { padding: .5rem .8rem !important; }
+  .login-panel .auth-form { gap: .65rem !important; }
+}
+@media (max-height: 760px) and (min-width: 980px) {
+  .login-panel-header .intro-text { display: none; }
+  .login-proof-strip { display: none; }
+}
+/* mobile: page scrolls, panel grows naturally, button reachable */
+@media (max-width: 979px) {
+  .login-page { overflow-y: auto !important; }
+  .login-panel {
+    height: auto !important; min-height: 62dvh !important; max-height: none !important;
+    overflow: visible !important; margin-top: 34dvh;
+    padding-bottom: 2.5rem !important;
+  }
+  .login-panel .auth-form .primary-button { bottom: 0.75rem; }
+}
