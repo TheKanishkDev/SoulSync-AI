@@ -22,6 +22,7 @@ public class AiController {
 	@PostMapping("/chat")
 	public AiChatResponse chat(@Valid @RequestBody AiChatRequest request) {
 		MatchReport report = matchReportService.createCalculatedReport(request.profileOneId(), request.profileTwoId());
-		return aiAdvisorService.chat(report.profileOne(), report.profileTwo(), request.message(), report);
+		return aiAdvisorService.chat(report.profileOne(), report.profileTwo(), request.message(), report,
+				request.history(), request.firstMessage());
 	}
 }
