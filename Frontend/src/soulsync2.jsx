@@ -376,7 +376,8 @@ export function IntelligenceNetwork({ className = "" }) {
     }
 
     function updateRunning() {
-      const shouldRun = !reduced && visible && !document.hidden && !destroyed;
+      const modalOpen = document.body?.classList.contains("modal-scroll-locked");
+      const shouldRun = !reduced && visible && !document.hidden && !destroyed && !modalOpen;
       if (shouldRun && !running) {
         running = true;
         lastFrame = 0;
@@ -428,6 +429,14 @@ export function IntelligenceNetwork({ className = "" }) {
     const onVisibility = () => updateRunning();
     document.addEventListener("visibilitychange", onVisibility);
 
+    /* Pause rAF entirely while any modal is open (popup lag fix):
+       background canvas must not repaint behind the genie. */
+    let modalObserver = null;
+    if (typeof MutationObserver !== "undefined" && document.body) {
+      modalObserver = new MutationObserver(() => updateRunning());
+      modalObserver.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    }
+
     const onMotionChange = (event) => {
       reduced = Boolean(event.matches);
       if (reduced) {
@@ -466,6 +475,7 @@ export function IntelligenceNetwork({ className = "" }) {
       if (intersectionObserver) intersectionObserver.disconnect();
       if (themeObserver) themeObserver.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
+      if (modalObserver) modalObserver.disconnect();
       if (motionQuery) {
         if (typeof motionQuery.removeEventListener === "function") {
           motionQuery.removeEventListener("change", onMotionChange);

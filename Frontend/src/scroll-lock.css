@@ -12,16 +12,8 @@ body.modal-scroll-locked {
   overscroll-behavior: none !important;
 }
 
-/* Sticky nav stays pinned at the viewport top while locked (its height
-   is compensated in scrollLock.js so nothing behind shifts); the
-   notification panel anchored to it stays put too. */
-body.modal-scroll-locked .top-nav {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: var(--scroll-lock-scrollbar, 0px);
-  z-index: 25;
-}
+/* Nav needs no pinning: lock no longer position:fixed-es the body
+   (that full-page relayout was the popup lag). Sticky nav stays put. */
 
 /* Backdrops are NOT scroll containers anymore (they were overflow-y:auto,
    which is exactly where the wheel/touch chained to). Panels size to the

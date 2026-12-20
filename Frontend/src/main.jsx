@@ -55,7 +55,7 @@ import {
   CountUp,
   ScoreRing,
 } from "./soulsync2.jsx";
-import { useScrollLock } from "./scrollLock";
+import { useScrollLock, useDeferredContent } from "./scrollLock";
 import "./scroll-lock.css"; // last: modal scroll containment wins ties
 
 initTheme(); // once at bootstrap, before first paint
@@ -2420,11 +2420,14 @@ function SwipeListModal({ kind = "liked", origin = "center", profile, matches, a
   const { passedIds } = usePassed(profile.id);
   const listIds = isPassedList ? passedIds : likedIds;
   const blockedIds = getBlockedIds();
-  // ALL swiped profiles (swipe order), even outside matches/filters.
-  const listMatches = listIds.map((id) =>
-    matches.find((m) => Number(m.profile.id) === Number(id))
-    || (() => { const p = allProfiles.find((x) => Number(x.id) === Number(id)); return p ? { profile: p, overallScore: 0, topReasons: [] } : null; })(),
-  ).filter(Boolean).filter((m) => !blockedIds.some((id) => Number(id) === Number(m.profile.id)));
+  const visibleIds = listIds.filter((id) => !blockedIds.some((b) => Number(b) === Number(id)));
+  // DEFER-MOUNT (deep lag fix): grid content is NOT mounted at all
+  // during the genie travel — previously it mounted visibility:hidden,
+  // so React rendered every MatchCard and browsers decoded every photo
+  // on the animation frames. Shell + header only first frame; grid
+  // mounts once after settle. On close it stays mounted but
+  // content-visibility:hidden (CSS) so close frames paint shell only
+  // without an unmount storm. Count is cheap (ids only).
 
   // Genie fold on close: play the closing animation, then unmount.
   // Perf (portfolio resume genie recipe): while travelling, only the
@@ -2433,12 +2436,13 @@ function SwipeListModal({ kind = "liked", origin = "center", profile, matches, a
   // keeps image decode/paint off the animation frames entirely.
   const [closing, setClosing] = useState(false);
   const [settled, setSettled] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const closeTimerRef = useRef(null);
   const settleTimerRef = useRef(null);
   useEffect(() => {
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) { setSettled(true); return undefined; }
-    settleTimerRef.current = window.setTimeout(() => setSettled(true), 460);
+    if (reduced) { setMounted(true); setSettled(true); return undefined; }
+    settleTimerRef.current = window.setTimeout(() => { setMounted(true); setSettled(true); }, 460);
     return () => window.clearTimeout(settleTimerRef.current);
   }, []);
   const requestClose = () => {
@@ -2457,11 +2461,15 @@ function SwipeListModal({ kind = "liked", origin = "center", profile, matches, a
     return () => document.removeEventListener("keydown", onKey);
   });
 
+  const listMatches = mounted ? visibleIds.map((id) =>
+    matches.find((m) => Number(m.profile.id) === Number(id))
+    || (() => { const p = allProfiles.find((x) => Number(x.id) === Number(id)); return p ? { profile: p, overallScore: 0, topReasons: [] } : null; })(),
+  ).filter(Boolean) : [];
   const copy = isPassedList
     ? {
         eyebrow: "Passed profiles",
         title: "Everyone you passed, in one place.",
-        count: `${listMatches.length} ${listMatches.length === 1 ? "person" : "people"} you passed`,
+        count: `${visibleIds.length} ${visibleIds.length === 1 ? "person" : "people"} you passed`,
         label: "Passed profiles",
         closeLabel: "Close passed profiles",
         emptyTitle: "No one passed yet",
@@ -2470,7 +2478,7 @@ function SwipeListModal({ kind = "liked", origin = "center", profile, matches, a
     : {
         eyebrow: "Liked profiles",
         title: "Everyone you liked, in one place.",
-        count: `${listMatches.length} ${listMatches.length === 1 ? "person" : "people"} you liked`,
+        count: `${visibleIds.length} ${visibleIds.length === 1 ? "person" : "people"} you liked`,
         label: "Liked profiles",
         closeLabel: "Close liked profiles",
         emptyTitle: "No one liked yet",
@@ -2492,7 +2500,9 @@ function SwipeListModal({ kind = "liked", origin = "center", profile, matches, a
             <X size={20} />
           </button>
         </header>
-        {listMatches.length === 0 ? (
+        {!mounted ? (
+          <div className="ss2-modal-shell" aria-hidden="true" />
+        ) : listMatches.length === 0 ? (
           <EmptyState title={copy.emptyTitle} message={copy.emptyMessage} />
         ) : (
           <div className="match-grid ss2-liked-grid">
@@ -3317,6 +3327,7 @@ function ConnectionActions({
 
 function AssistantPopover({ messages, me, profile, onClose, onReport, onSendMessage }) {
   useScrollLock(true); // background locked; only this chat scrolls
+  const contentReady = useDeferredContent(340);
   const [message, setMessage] = useState(
     "Is this a good match for me? Tell me honestly.",
   );
@@ -3340,7 +3351,7 @@ function AssistantPopover({ messages, me, profile, onClose, onReport, onSendMess
         </button>
       </div>
 
-      <div className="ss2-assistant-home">
+{contentReady ? (<>      <div className="ss2-assistant-home">
         <p>
           {profile
             ? `I have read both your profiles. Ask me about ${firstName(profile.fullName)} — honestly, gently, and with your future in mind.`
@@ -3432,7 +3443,8 @@ function AssistantPopover({ messages, me, profile, onClose, onReport, onSendMess
           <button className="primary-button small">Ask SoulSync AI</button>
         </div>
       </form>
-    </div>
+</>) : <div className="ss2-modal-shell" aria-hidden="true" />}
+          </div>
     </div>
   );
 }
@@ -3447,6 +3459,7 @@ function RequestCenter({
   onOpenConversation,
 }) {
   useScrollLock(true); // background locked; only this panel scrolls
+  const contentReady = useDeferredContent(340);
   const incoming = requests.filter(
     (request) => request.receiverProfile.id === loggedInProfile.id,
   );
@@ -3469,7 +3482,7 @@ function RequestCenter({
       <p className="eyebrow">Connection Requests</p>
       <h3>People interested in you.</h3>
 
-      <div className="request-center-section" id="connection-requests">
+{contentReady ? (<>      <div className="request-center-section" id="connection-requests">
         <h4>People interested in you</h4>
         {incoming.length === 0 ? (
           <p>No one is waiting on your answer yet. When someone feels a connection, they will appear here.</p>
@@ -3533,7 +3546,8 @@ function RequestCenter({
           ))
         )}
       </div>
-    </aside>
+</>) : <div className="ss2-modal-shell" aria-hidden="true" />}
+          </aside>
     </div>
   );
 }
@@ -3621,6 +3635,7 @@ function PersonChatPopover({
   onSendMessage,
 }) {
   useScrollLock(true); // background locked; only this chat scrolls
+  const contentReady = useDeferredContent(340);
   const [draft, setDraft] = useState("");
   const otherProfile = otherConversationProfile(
     conversation,
@@ -3646,7 +3661,7 @@ function PersonChatPopover({
         </button>
       </div>
 
-      <div className="person-chat-window">
+{contentReady ? (<>      <div className="person-chat-window">
         {messages.length === 0 ? (
           <p className="empty-chat">
             You are connected. Say hello like a person, not a profile — an opener idea below can help.
@@ -3699,7 +3714,8 @@ function PersonChatPopover({
         />
         <button className="primary-button small">Send</button>
       </form>
-    </aside>
+</>) : <div className="ss2-modal-shell" aria-hidden="true" />}
+          </aside>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { useScrollLock } from "./scrollLock";
+import { useScrollLock, useDeferredContent } from "./scrollLock";
 import {
   X,
   User,
@@ -86,6 +86,7 @@ export default function EditProfileModal({
   }, [profile]);
 
   useScrollLock(isOpen); // background locked; only My Profile scrolls
+  const contentReady = useDeferredContent(340, isOpen); // shell first, form after entrance
   useEffect(() => {
     if (!isOpen) return undefined;
     const onKey = (e) => e.key === "Escape" && onClose();
@@ -184,7 +185,7 @@ export default function EditProfileModal({
 
         </div>
 
-        <form
+        {contentReady ? (<form
           onSubmit={async (e)=>{
 
     e.preventDefault();
@@ -364,7 +365,7 @@ export default function EditProfileModal({
 
           </div>
 
-        </form>
+        </form>) : <div className="ss2-modal-shell" aria-hidden="true" />}
 
       </div>
 
