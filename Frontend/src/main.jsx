@@ -966,6 +966,15 @@ if (selectedImage) {
   }
 
   async function sendAiMessage(message) {
+    // History for continuity: prior real turns only (skip the canned
+    // greeting + loading placeholder). First user message may greet;
+    // follow-ups must not repeat Hello/Namaste openings.
+    const history = aiMessages
+      .filter((m) => m && m.content && m !== AI_GREETING
+        && !String(m.content).startsWith("SoulSync is understanding"))
+      .slice(-12)
+      .map((m) => ({ role: m.role, content: String(m.content).slice(0, 2000) }));
+    const firstMessage = !history.some((m) => m.role === "user");
     const userMessage = { role: "user", content: message };
     setAiMessages((currentMessages) => [
       ...currentMessages,
@@ -980,6 +989,8 @@ if (selectedImage) {
           profileOneId: Number(loggedInProfileId),
           profileTwoId: Number(selectedProfileId),
           message,
+          history,
+          firstMessage,
         }),
       });
       if (!response.ok) {
