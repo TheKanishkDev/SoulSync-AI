@@ -79,15 +79,14 @@ public class PushController {
 	@DeleteMapping("/subscriptions")
 	public ResponseEntity<Void> unsubscribe(@RequestParam String endpoint) {
 		subscriptionRepository.deleteByEndpointHash(PushSubscription.endpointHash(endpoint.trim()));
-		pushService.invalidateSubscriptionCache();
 		return ResponseEntity.noContent().build();
 	}
 
-	/** Browsers emit base64url without padding; normalise defensively so the
-	 *  web-push library's URL decoder always gets clean keys. */
+	/** Store keys EXACTLY as the browser issued them (trim only).
+	 *  Rewriting +/ to -_ corrupted already-valid keys and broke payload
+	 *  decryption on the phone, so notifications silently never showed. */
 	private static String normalizeKey(String key) {
-		return key == null ? "" : key.trim().replaceAll("\\s+", "")
-				.replace('+', '-').replace('/', '_');
+		return key == null ? "" : key.trim();
 	}
 
 	private PushSubscription upsert(PushSubscriptionRequest command, String endpoint) {
@@ -99,7 +98,6 @@ public class PushController {
 		subscription.setP256dh(normalizeKey(command.subscription().keys().p256dh()));
 		subscription.setAuth(normalizeKey(command.subscription().keys().auth()));
 		PushSubscription saved = subscriptionRepository.save(subscription);
-		pushService.invalidateSubscriptionCache(saved.getProfileId());
 		log.info("Web Push subscription saved: id={} profileId={} p256dhLen={} authLen={}",
 				saved.getId(), saved.getProfileId(),
 				saved.getP256dh().length(), saved.getAuth().length());

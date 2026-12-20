@@ -2,7 +2,6 @@ package com.apnishadi.push;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
-import nl.martijndwars.webpush.Encoding;
 import nl.martijndwars.webpush.Notification;
 import nl.martijndwars.webpush.Urgency;
 import org.apache.http.HttpResponse;
@@ -21,7 +20,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -47,10 +45,6 @@ public class PushService {
 	private final String subject;
 	private final ExecutorService executor;
 	private final ExecutorService sendExecutor;
-	/** In-memory subscription cache: avoids a TiDB roundtrip before every
-	 *  push (the DB is in Singapore, that query alone added visible lag).
-	 *  Invalidated on subscribe/unsubscribe/prune. */
-	private final ConcurrentHashMap<Long, List<PushSubscription>> subscriptionCache = new ConcurrentHashMap<>();
 
 	/** Null when push is disabled (keys missing/invalid). */
 	private nl.martijndwars.webpush.PushService webPush;
@@ -108,13 +102,6 @@ public class PushService {
 		sendExecutor.shutdownNow();
 	}
 
-	public void invalidateSubscriptionCache(Long profileId) {
-		if (profileId != null) subscriptionCache.remove(profileId);
-	}
-
-	public void invalidateSubscriptionCache() {
-		subscriptionCache.clear();
-	}
 
 	public boolean isEnabled() {
 		return webPush != null;
@@ -185,8 +172,9 @@ public class PushService {
 		stats.put("profileId", profileId);
 		List<PushSubscription> subscriptions;
 		try {
-			subscriptions = subscriptionCache.computeIfAbsent(profileId,
-					id -> List.copyOf(subscriptionRepository.findByProfileId(id)));
+			// Always read fresh from DB: a cached (possibly empty) list
+			// silently swallowed pushes after re-subscribes/prunes.
+			subscriptions = subscriptionRepository.findByProfileId(profileId);
 		} catch (Exception e) {
 			log.warn("Web Push subscription lookup failed for profile {}: {}", profileId, e.toString());
 			stats.put("subscriptions", 0);
@@ -203,17 +191,15 @@ public class PushService {
 		}
 
 		String payload = buildPayload(title, body, url);
-		// Short TTL: a chat alert that arrives 10 minutes late is useless and
-		// a 28-day TTL lets push services queue instead of waking the phone.
-		// Topic collapses queued duplicates for the same chat/request.
-		boolean isChat = url != null && url.contains("/chat/");
-		int ttlSeconds = isChat ? 120 : 900;
-		String topic = "soulsync-" + Integer.toHexString((url == null ? "/" : url).hashCode());
+		// Generous TTL (1 day): a short 120s TTL made notifications EXPIRE
+		// while the phone was in Doze/battery-saver — they never arrived at
+		// all. No topic/collapse either: simplest known-good delivery.
+		int ttlSeconds = 86400;
 
 		// Parallel dispatch: every device at once, not one-by-one.
 		List<CompletableFuture<Boolean>> futures = subscriptions.stream()
 				.map(stored -> CompletableFuture.supplyAsync(
-						() -> sendToSubscription(profileId, stored, payload, ttlSeconds, topic), sendExecutor))
+						() -> sendToSubscription(profileId, stored, payload, ttlSeconds), sendExecutor))
 				.toList();
 		int sent = 0;
 		int failed = 0;
@@ -236,19 +222,18 @@ public class PushService {
 	}
 
 	private boolean sendToSubscription(Long profileId, PushSubscription stored,
-			String payload, int ttlSeconds, String topic) {
+			String payload, int ttlSeconds) {
 		long start = System.nanoTime();
 		try {
 			Notification notification = Notification.builder()
 					.endpoint(stored.getEndpoint())
 					.userPublicKey(stored.getP256dh())
 					.userAuth(stored.getAuth())
-					.payload(payload.getBytes(StandardCharsets.UTF_8))
+					.payload(payload)
 					.urgency(Urgency.HIGH)
 					.ttl(ttlSeconds)
-					.topic(topic)
 					.build();
-			HttpResponse response = webPush.send(notification, Encoding.AES128GCM);
+			HttpResponse response = webPush.send(notification);
 			int status = response.getStatusLine().getStatusCode();
 			String responseBody = "";
 			try {
@@ -262,7 +247,6 @@ public class PushService {
 			long elapsedMs = (System.nanoTime() - start) / 1_000_000;
 			if (status == 404 || status == 410) {
 				subscriptionRepository.delete(stored);
-				invalidateSubscriptionCache(profileId);
 				log.info("Pruned dead push subscription {} for profile {} (HTTP {}, {}ms).",
 						stored.getId(), profileId, status, elapsedMs);
 				return false;
