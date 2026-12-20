@@ -2239,3 +2239,34 @@ html[data-theme="light"] .ss2-deck-stage::before{
 html[data-theme="light"] .ss2-deck-ambient-photo{filter:blur(34px) brightness(1.02) saturate(1.15);opacity:.7}
 @media(max-width:1020px){.ss2-deck-visual{display:none}}
 @media(prefers-reduced-motion:reduce){.ss2-deck-float,.ss2-deck-next-photo{animation:none}.ss2-deck-progress i b{transition:none}}
+
+/* ===== Stability fix (sir: screen dono sides se fluctuate kar rahi hai) =====
+   Root causes: full-screen aurora layer breathing with translate+scale,
+   background-attachment:fixed repaint jitter, floating deck side photos/orbs,
+   glow layers scaling, constellation nodes animating margin (layout), and the
+   deck stage grid overflowing at laptop widths. Background is now STATIC —
+   same warm aurora/constellation look, zero movement. Only intentional
+   micro-motion remains (ticker, live dot, hover, swipe drag). */
+html{scrollbar-gutter:stable;overflow-x:clip}
+body,#root{overflow-x:clip;max-width:100%}
+body,html[data-theme="light"] body{background-attachment:scroll!important}
+body::before{inset:0;animation:none!important;transform:none!important;
+  will-change:auto;opacity:.92}
+body::after{animation:none!important;transform:none!important;will-change:auto}
+.ss2-alive-glow,.ss2-detail-glow{animation:none!important;transform:none!important}
+.ss2-alive-network{opacity:.32}
+.ss2-detail-network{opacity:.22}
+.ss2-deck-ambient{opacity:.26}
+.ss2-deck-float{animation:none!important}
+.ss2-deck-next-photo{animation:none!important}
+.ss2-constellation-node{animation:none!important;margin-top:0!important}
+.ss2-constellation-you{animation:none!important}
+.ss2-deck-stage{max-width:min(88rem,100%);box-sizing:border-box;overflow:clip;
+  grid-template-columns:minmax(0,21rem) minmax(0,1fr) minmax(0,21rem)}
+.ss2-deck-visual{max-width:100%}
+@media(max-width:1180px){
+  .ss2-deck-stage{grid-template-columns:minmax(0,17.5rem) minmax(0,1fr) minmax(0,17.5rem)}
+}
+@media(max-width:1020px){
+  .ss2-deck-stage{grid-template-columns:minmax(0,1fr)}
+}
