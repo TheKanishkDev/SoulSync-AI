@@ -105,7 +105,7 @@ export async function getPushState() {
 function subscriptionPayload(profileId, subscription) {
   const json = subscription.toJSON();
   return {
-    profileId,
+    profileId: Number(profileId),
     subscription: {
       endpoint: json.endpoint,
       keys: { p256dh: json.keys?.p256dh, auth: json.keys?.auth },
@@ -153,13 +153,11 @@ export async function enablePush(profileId, apiBase) {
     return { ok: false, reason: "error", error: new Error("No profile is logged in") };
   }
 
-  // Check the server first so we never burn the one-shot permission prompt
-  // when push is not configured on the backend yet.
-  const config = await fetchPushConfig(apiBase);
-  if (!config?.enabled) {
-    return { ok: false, reason: "disabled", permission: Notification.permission };
-  }
-
+  // IMPORTANT: request permission FIRST, synchronously inside the click
+  // gesture. Doing an async fetch before requestPermission() loses the
+  // user-activation on iOS Safari / installed PWAs and the prompt is
+  // silently dismissed — permission then never becomes "granted", no
+  // subscription is ever created, and notifications only appear in-app.
   let permission = Notification.permission;
   if (permission === "default") {
     try {
@@ -176,6 +174,10 @@ export async function enablePush(profileId, apiBase) {
     };
   }
 
+  const config = await fetchPushConfig(apiBase);
+  if (!config?.enabled) {
+    return { ok: false, reason: "disabled", permission };
+  }
   const registration = await getRegistration();
   if (!registration?.pushManager) {
     return { ok: false, reason: "no-service-worker", permission };
@@ -196,7 +198,16 @@ export async function enablePush(profileId, apiBase) {
         applicationServerKey,
       });
     }
-    await postSubscription(profileId, apiBase, subscription);
+    try {
+      await postSubscription(profileId, apiBase, subscription);
+    } catch {
+      // One retry — Render cold start / transient network must not leave a
+      // browser subscription that the backend does not know about.
+      await new Promise((r) => window.setTimeout(r, 1500));
+      await postSubscription(profileId, apiBase, subscription);
+    }
+    try { window.localStorage.removeItem("soulsync-push-dismissed-v1"); } catch {}
+    console.info("[SoulSync push] subscription saved for profile", Number(profileId));
     return { ok: true, permission, subscription };
   } catch (error) {
     return { ok: false, reason: "error", permission, error };
@@ -244,6 +255,20 @@ export async function disablePush(apiBase) {
   }
 }
 
+/** Ask backend to push a test notification to this profile's devices. */
+export async function sendTestPush(profileId, apiBase) {
+  try {
+    const response = await fetch(
+      `${normalizeApiBase(apiBase)}/push/test/${Number(profileId)}`,
+      { method: "POST" },
+    );
+    const data = await response.json().catch(() => ({}));
+    return { ok: response.ok, status: response.status, ...data };
+  } catch (error) {
+    return { ok: false, reason: "error", error };
+  }
+}
+
 /**
  * Show a notification right now from the page (e.g. a new message arrived
  * over the socket while the app is open but backgrounded). Prefers the
@@ -256,8 +281,8 @@ export async function showLocalNotification(title, body, url = "/") {
   }
   const options = {
     body: body || "",
-    icon: "/favicon.svg",
-    badge: "/favicon.svg",
+    icon: "/icon-192.png",
+    badge: "/icon-192.png",
     vibrate: [120, 60, 120],
     tag: `soulsync-${url}`,
     renotify: true,

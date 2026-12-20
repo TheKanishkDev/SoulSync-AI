@@ -19,7 +19,7 @@ import "./push.css";
  */
 
 const DISMISS_KEY = "soulsync-push-dismissed-v1";
-const DISMISS_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const DISMISS_COOLDOWN_MS = 12 * 60 * 60 * 1000; // 12h max — never block for days
 const SHOW_DELAY_MS = 2500; // let the cinematic intro / install prompt breathe
 
 function wasRecentlyDismissed() {
@@ -58,7 +58,7 @@ export default function NotificationPrompt({ profileId, apiBase, onEnabled }) {
 
     (async () => {
       const state = await getPushState();
-      if (cancelled || state.permission !== "default" || state.subscribed) return;
+      if (cancelled || state.permission === "denied" || state.subscribed) return;
       // Don't offer a button that cannot work: only show when the backend
       // has VAPID keys configured.
       const config = await fetchPushConfig(apiBase);
@@ -95,7 +95,8 @@ export default function NotificationPrompt({ profileId, apiBase, onEnabled }) {
       return;
     }
     if (result.reason === "dismissed") {
-      persistDismissal();
+      // Do NOT persist a cooldown for a dismissed browser prompt — that
+      // silently blocked re-enabling for 7 days with no manual fallback.
       setPhase("hidden");
       return;
     }

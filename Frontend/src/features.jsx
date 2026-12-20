@@ -9,6 +9,7 @@ import {
   Printer, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, User, Users, X,
 } from "lucide-react";
 import "./features.css";
+import { enablePush, getPushState, sendTestPush } from "./push.js";
 
 /* ---------------- shared helpers ---------------- */
 
@@ -604,8 +605,11 @@ export function getUnreadCount(requests = [], conversations = [], currentProfile
   return pending + unreadChats;
 }
 
-export function NotificationCenter({ requests = [], conversations = [], onOpenRequests, currentProfileId, loggedInProfileId }) {
+export function NotificationCenter({ requests = [], conversations = [], onOpenRequests, currentProfileId, loggedInProfileId, apiBase }) {
   const [open, setOpen] = useState(false);
+  const [pushState, setPushState] = useState(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushMsg, setPushMsg] = useState("");
   const wrapRef = useRef(null);
   const meId = currentProfileId ?? loggedInProfileId;
   const count = getUnreadCount(requests, conversations, meId);
@@ -622,6 +626,29 @@ export function NotificationCenter({ requests = [], conversations = [], onOpenRe
     return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
   }, [open]);
 
+  useEffect(() => {
+    if (open) getPushState().then(setPushState).catch(() => setPushState(null));
+  }, [open ]);
+  const handleEnablePush = async () => {
+    setPushBusy(true); setPushMsg("");
+    try { window.localStorage.removeItem("soulsync-push-dismissed-v1"); } catch {}
+    const r = await enablePush(meId, apiBase);
+    setPushBusy(false);
+    setPushMsg(r.ok ? "Phone notifications ON for this device 💛"
+      : r.reason === "denied" ? "Blocked in browser settings — allow notifications for this site, then tap again."
+      : r.reason === "unsupported" ? "Install SoulSync to your home screen first, then enable here."
+      : "Could not enable — please try again.");
+    getPushState().then(setPushState).catch(() => {});
+  };
+  const handleTestPush = async () => {
+    setPushBusy(true); setPushMsg("");
+    await enablePush(meId, apiBase).catch(() => null);
+    const r = await sendTestPush(meId, apiBase);
+    setPushBusy(false);
+    setPushMsg(r.ok && r.sent > 0 ? "Test sent — lock/close the app, it should arrive outside 💛"
+      : r.ok ? "No device subscription saved yet — tap Enable notifications first."
+      : "Test failed — check connection and try again.");
+  };
   const go = () => { setOpen(false); onOpenRequests?.(); };
   return (
     <div className="feat-menu-wrap" ref={wrapRef}>
@@ -665,6 +692,18 @@ export function NotificationCenter({ requests = [], conversations = [], onOpenRe
             );
           })}
           <div className="feat-divider" />
+          <p className="feat-menu-note">
+            {pushState?.subscribed ? "Phone notifications: ON for this device."
+              : pushState?.permission === "denied" ? "Phone notifications blocked in browser settings."
+              : "Phone notifications: not enabled on this device yet."}
+          </p>
+          {pushMsg && <p className="feat-menu-note" role="status">{pushMsg}</p>}
+          <button type="button" className="feat-btn feat-btn-gold" style={{ width: "100%", marginBottom: "0.5rem" }} disabled={pushBusy} onClick={handleEnablePush}>
+            <Bell size={15} />{pushBusy ? "Working…" : "Enable phone notifications"}
+          </button>
+          <button type="button" className="feat-btn feat-btn-ghost" style={{ width: "100%", marginBottom: "0.5rem" }} disabled={pushBusy} onClick={handleTestPush}>
+            Send test notification
+          </button>
           <button type="button" className="feat-btn feat-btn-gold" style={{ width: "100%" }} onClick={go}>
             <Heart size={15} />Open requests &amp; chats
           </button>

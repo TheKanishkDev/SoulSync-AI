@@ -539,13 +539,22 @@ function App() {
       return undefined;
     }
     syncPushSubscription(loggedInProfileId, API_BASE_URL);
+    const resyncPush = () => {
+      if (!document.hidden) syncPushSubscription(loggedInProfileId, API_BASE_URL);
+    };
+    document.addEventListener("visibilitychange", resyncPush);
+    window.addEventListener("focus", resyncPush);
     fetchRequests(loggedInProfileId);
     fetchConversations(loggedInProfileId);
     const intervalId = window.setInterval(() => {
       fetchRequests(loggedInProfileId);
       fetchConversations(loggedInProfileId);
     }, 15000);
-    return () => window.clearInterval(intervalId);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", resyncPush);
+      window.removeEventListener("focus", resyncPush);
+    };
   }, [loggedInProfileId]);
 
   useEffect(() => {
@@ -1882,7 +1891,7 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
       </div>
 
       <section className="feat-dashboard-tools">
-        <NotificationCenter requests={requests} conversations={conversations} currentProfileId={profile.id} onOpenRequests={onOpenRequests} />
+        <NotificationCenter requests={requests} conversations={conversations} currentProfileId={profile.id} onOpenRequests={onOpenRequests} apiBase={API_BASE_URL} />
         <AdvancedFilters key={sourceProfiles.length} profiles={sourceProfiles} onFiltered={(list) => setFilteredIds(list.map((x) => x.id))} />
         <RecentlyViewed profiles={allProfiles} onOpenProfile={onOpenProfile} />
         <WhoViewedMe profiles={sourceProfiles} onOpenProfile={onOpenProfile} />
