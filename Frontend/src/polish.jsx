@@ -107,11 +107,11 @@ export class ErrorBoundary extends React.Component {
         <div className="pol-error-card">
           <p className="pol-kicker">SoulSync</p>
           <h2 className="pol-error-title">
-            {this.props.title || "A scene went missing."}
+            {this.props.title || "Something interrupted this moment."}
           </h2>
           <p className="pol-error-message">
             {this.props.message ||
-              "Something interrupted this moment. Your profile and matches are safe — reload to continue where you left off."}
+              "Your profile, connections and conversations are safe. Reload to continue exactly where you left off."}
           </p>
           <div className="pol-actions">
             <button type="button" className="pol-btn pol-btn-primary" onClick={this.handleReload}>
@@ -135,8 +135,8 @@ export class ErrorBoundary extends React.Component {
 export function SkeletonCards({ count = 6 }) {
   const total = Math.max(1, Math.min(24, Math.floor(count) || 6));
   return (
-    <div className="pol-skeletons" role="status" aria-busy="true" aria-label="Loading matches">
-      <span className="pol-sr-only">Loading matches…</span>
+    <div className="pol-skeletons" role="status" aria-busy="true" aria-label="SoulSync is understanding who fits your world">
+      <span className="pol-sr-only">SoulSync is understanding who fits your world…</span>
       {Array.from({ length: total }, (_, i) => (
         <div
           key={i}
@@ -178,7 +178,7 @@ export function EmptyState({ title, message, actionLabel, onAction, icon }) {
   return (
     <div className="pol-empty" role="status">
       <div className="pol-empty-icon">{icon || <DefaultEmptyIcon />}</div>
-      <h3 className="pol-empty-title">{title || "Nothing here yet"}</h3>
+      <h3 className="pol-empty-title">{title || "No one here yet"}</h3>
       {message ? <p className="pol-empty-message">{message}</p> : null}
       {actionLabel && typeof onAction === "function" ? (
         <button type="button" className="pol-btn pol-btn-primary" onClick={onAction}>

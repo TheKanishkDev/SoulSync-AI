@@ -12,6 +12,7 @@ import {
 import "./features.css";
 import { enablePush, getPushState, sendTestPush } from "./push.js";
 import { useScrollLock } from "./scrollLock";
+import { InsightLabel } from "./soulsync2.jsx";
 
 /* ---------------- shared helpers ---------------- */
 
@@ -404,10 +405,10 @@ export function ShortlistButton({ profileId, profile, label = true, onToggle }) 
   const active = check(id);
   return (
     <button type="button" className="feat-btn" aria-pressed={active}
-      aria-label={active ? "Remove from shortlist" : "Add to shortlist"}
+      aria-label={active ? "Remove from saved profiles" : "Save this profile"}
       onClick={(e) => { e.stopPropagation(); toggle(id); onToggle?.(id, !active); }}>
       <Bookmark size={16} fill={active ? "currentColor" : "none"} />
-      {label ? (active ? "Shortlisted" : "Shortlist") : null}
+      {label ? (active ? "Saved" : "Save") : null}
     </button>
   );
 }
@@ -464,7 +465,7 @@ export function RecentlyViewed({ profiles = [], onOpenProfile, limit = 8 }) {
         )}
       </div>
       {viewed.length === 0 ? (
-        <div className="feat-empty">Nothing here yet — profiles you open will appear here, on this device only.</div>
+        <div className="feat-empty">No one here yet — profiles you explore will wait for you here, on this device only.</div>
       ) : (
         <div className="feat-people">
           {viewed.map((p) => <PersonCard key={p.id} profile={p} onOpenProfile={onOpenProfile} />)}
@@ -522,14 +523,14 @@ export function WhoViewedMe({ profileId, apiBase, profiles = [], onOpenProfile, 
       <p className="feat-eyebrow"><Eye size={12} /> Who viewed me</p>
       <h3>Curious eyes, recently.</h3>
       {state.status === "loading" ? (
-        <div className="feat-empty">Loading profile views…</div>
+        <div className="feat-empty" role="status">SoulSync is checking who has been curious about you…</div>
       ) : state.status === "error" && viewers.length === 0 ? (
         <div className="feat-empty">
-          Profile views load nahi ho paye.{" "}
+          We could not load your profile views just now.{" "}
           <button type="button" className="feat-btn feat-btn-ghost" onClick={load}>Retry</button>
         </div>
       ) : viewers.length === 0 ? (
-        <div className="feat-empty">No profile views yet — jab koi aapki profile dekhega, yahan dikhega.</div>
+        <div className="feat-empty">No profile views yet — when someone lingers on your profile, you will see them here.</div>
       ) : (
         <div className="feat-people">
           {viewers.map(({ profile: p, viewedAt }) => (
@@ -599,8 +600,8 @@ export function AdvancedFilters({ profiles = [], onFiltered, initialFilters }) {
     <section className="feat-card" aria-label="Advanced filters">
       <div className="feat-row-between">
         <div>
-          <p className="feat-eyebrow"><SlidersHorizontal size={12} /> Advanced filters</p>
-          <h3>Narrow it to your kind of person.</h3>
+          <p className="feat-eyebrow"><SlidersHorizontal size={12} /> Discover filters</p>
+          <h3>Find your kind of person.</h3>
         </div>
         <span className="feat-count-pill">
           {matchCount == null ? `${profiles.length} profiles` : `${matchCount} match${matchCount === 1 ? "" : "es"}`}
@@ -737,7 +738,7 @@ export function NotificationCenter({ requests = [], conversations = [], onOpenRe
       <PortalMenu anchorRef={wrapRef} open={open} onClose={closePanel} className="feat-panel" role="dialog" ariaLabel="Notifications">
           <p className="feat-menu-title">Notifications{count ? ` · ${count} new` : ""}</p>
           {pending.length === 0 && unreadConvs.length === 0 && (
-            <p className="feat-menu-note">All quiet. New interest requests and unread chats will land here.</p>
+            <p className="feat-menu-note">All quiet for now. New connections and unread messages will land here.</p>
           )}
           {pending.slice(0, 5).map((r) => {
             const sender = r.senderProfile || {};
@@ -780,7 +781,7 @@ export function NotificationCenter({ requests = [], conversations = [], onOpenRe
             Send test notification
           </button>
           <button type="button" className="feat-btn feat-btn-gold" style={{ width: "100%" }} onClick={go}>
-            <Heart size={15} />Open requests &amp; chats
+            <Heart size={15} />Open connections &amp; messages
           </button>
       </PortalMenu>
     </div>
@@ -864,7 +865,7 @@ export function CompatibilityReportDownload({ user, match, report }) {
   const filename = `soulsync-compatibility-${slug(user.fullName)}-${slug(match.fullName)}.html`;
   return (
     <section className="feat-card" aria-label="Compatibility report">
-      <p className="feat-eyebrow"><Sparkles size={12} /> Compatibility report</p>
+      <InsightLabel>COMPATIBILITY INTELLIGENCE</InsightLabel>
       <div className="feat-row" style={{ alignItems: "flex-start" }}>
         <div className="feat-score-ring" style={{ "--feat-pct": r.score }} aria-label={`Compatibility ${r.score} out of 100`}>
           <div className="feat-score-inner"><strong>{r.score}</strong><span>/ 100</span></div>
@@ -895,7 +896,7 @@ export function CompatibilityReportDownload({ user, match, report }) {
           ))}
         </div>
       )}
-      {r.demo && <span className="feat-demo-note"><Sparkles size={12} /> Indicative score from profile fields — pass the AI report to replace it</span>}
+      {r.demo && <span className="feat-demo-note"><Sparkles size={12} /> Indicative — derived from the details both profiles have shared</span>}
     </section>
   );
 }
@@ -1040,7 +1041,7 @@ export function KundliMatch({ user, match }) {
   const pct = Math.round((k.total / k.outOf) * 100);
   return (
     <section className="feat-card" aria-label="Kundli match">
-      <p className="feat-eyebrow"><Sparkles size={12} /> Kundli match</p>
+      <InsightLabel>KUNDLI MATCH</InsightLabel>
       <div className="feat-row" style={{ alignItems: "flex-start" }}>
         <div className="feat-score-ring" style={{ "--feat-pct": pct }} aria-label={`Guna score ${k.total} out of 36`}>
           <div className="feat-score-inner"><strong>{k.total}</strong><span>of 36 guna</span></div>

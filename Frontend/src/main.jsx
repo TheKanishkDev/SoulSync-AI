@@ -14,6 +14,8 @@ import {
   ImagePlus,
   Bookmark,
   MessageCircle,
+  Home,
+  Compass,
   SlidersHorizontal,
   X,
   Check,
@@ -30,8 +32,23 @@ import NotificationPrompt, { NotificationToast } from "./NotificationPrompt";
 import { syncPushSubscription, showLocalNotification } from "./push";
 import "./mobile.css"; // mobile UX/perf layer
 import "./premium.css"; // unified design system, wins ties
+import "./soulsync2.css"; // SoulSync 2.0 design system + component bridge
+import {
+  IntelligenceNetwork,
+  InsightLabel,
+  CompatibilityIntelligence,
+  SoulsAligned,
+  ConversationStarters,
+  OnboardingSteps,
+  ThemeToggle,
+  initTheme,
+  greetingFor,
+  ThoughtCard,
+} from "./soulsync2.jsx";
 import { useScrollLock } from "./scrollLock";
 import "./scroll-lock.css"; // last: modal scroll containment wins ties
+
+initTheme(); // once at bootstrap, before first paint
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ?? "https://soulsync-ai-8hyt.onrender.com/api";
@@ -353,7 +370,7 @@ const SESSION_KEY = "soulsync-session-v1";
 const AI_GREETING = {
   role: "assistant",
   content:
-    "Let me help you. Ask me whether this profile is suitable, what may be good, what may be risky, or what to ask before family talks.",
+    "I am SoulSync Intelligence. Ask me whether this person truly gets you, what may be beautiful here, what deserves an honest conversation, or what to ask before families meet.",
 };
 
 function readStoredSession() {
@@ -418,6 +435,52 @@ function routeHash({ loggedInProfileId, selectedProfileId, selectedConversationI
   return hash;
 }
 
+/* ---- SoulSync 2.0 shared-signal helpers (derived from real profile data) ---- */
+function listOf(value) {
+  if (Array.isArray(value)) return value.map((item) => String(item).trim()).filter(Boolean);
+  if (typeof value === "string") return value.split(/[,;|]/).map((item) => item.trim()).filter(Boolean);
+  return [];
+}
+
+function sharedSignals(me, other) {
+  if (!me || !other) return { chips: [], line: "" };
+  const norm = (value) => String(value || "").trim().toLowerCase();
+  const sharedFrom = (a, b) => {
+    const bKeys = new Set(listOf(b).map(norm));
+    return listOf(a).filter((item) => bKeys.has(norm(item)));
+  };
+  const chips = [];
+  sharedFrom(me.interests, other.interests).slice(0, 3)
+    .forEach((label) => chips.push({ label, kind: "interest" }));
+  sharedFrom(me.values, other.values).slice(0, 2)
+    .forEach((label) => chips.push({ label, kind: "values" }));
+  const same = (field) => me[field] && norm(me[field]) === norm(other[field]);
+  if (same("city")) chips.push({ label: `Both in ${other.city}`, kind: "values" });
+  if (same("motherTongue")) chips.push({ label: other.motherTongue, kind: "interest" });
+  if (same("diet")) chips.push({ label: other.diet, kind: "values" });
+  if (same("familyType")) chips.push({ label: other.familyType, kind: "values" });
+  if (same("religion")) chips.push({ label: other.religion, kind: "values" });
+  const seen = new Set();
+  const uniqueChips = chips.filter((chip) => {
+    const key = norm(chip.label);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, 4);
+  const line = uniqueChips.length
+    ? `You already meet on ${uniqueChips.slice(0, 2).map((chip) => chip.label).join(" and ")} — a gentle place to begin.`
+    : "";
+  return { chips: uniqueChips, line };
+}
+
+function matchInsight(me, other, match) {
+  const { line } = sharedSignals(me, other);
+  if (line) return line;
+  if (match?.topReasons?.[0]) return match.topReasons[0];
+  const first = other?.fullName ? firstName(other.fullName) : "They";
+  return `${first} is a ${other?.profession || "professional"} in ${other?.city || "their city"} — explore their world before you decide.`;
+}
+
 function App() {
   const [storedSession] = useState(readStoredSession);
   const [initialRoute] = useState(() => parseRoute());
@@ -435,7 +498,7 @@ function App() {
   const [report, setReport] = useState(null);
   const [aiMessages, setAiMessages] = useState(restoredProfileId && initialRoute.modal === "advisor" ? [AI_GREETING] : []);
   const [isAssistantOpen, setIsAssistantOpen] = useState(Boolean(restoredProfileId && initialRoute.modal === "advisor"));
-  const [status, setStatus] = useState("Connecting to profile database...");
+  const [status, setStatus] = useState("SoulSync is getting your world ready…");
   const [isReportLoading, setIsReportLoading] = useState(false);
   const [interestRequests, setInterestRequests] = useState([]);
   const [conversations, setConversations] = useState([]);
@@ -446,6 +509,7 @@ function App() {
   const [mobileTab, setMobileTab] = useState("matches"); // phone app-shell tab: matches | shortlist
   const [selectedImage, setSelectedImage] = useState(null);
   const [toast, setToast] = useState(null);
+  const [alignedName, setAlignedName] = useState(null); // SoulsAligned overlay
   const knownIncomingRequestIds = useRef(new Set());
   const didLoadRequests = useRef(false);
   const loggedInProfileIdRef = useRef(restoredProfileId);
@@ -641,14 +705,12 @@ function App() {
           ? upsertProfile(decorated, withPhoto(session.profile))
           : decorated,
       );
-      setStatus("Profiles curated for your preferences");
+      setStatus("Profiles curated around who you are — not just your biodata.");
       if (loggedInProfileIdRef.current) {
         fetchMatches(loggedInProfileIdRef.current);
       }
     } catch {
-      setStatus(
-        "Preview mode. Spring Boot will replace these profiles when it is running.",
-      );
+      setStatus("Preview mode — curated profiles while the live service wakes up.");
     }
   }
   async function handleDeleteAccount() {
@@ -729,7 +791,7 @@ function App() {
       const demoProfile = demoLogin(credentials);
       if (!demoProfile) {
         setAuthError(
-          "Login failed. Please check your email and password, or create an account.",
+          "That email and password did not match. Check them once, or create your profile instead.",
         );
       } else {
         await enterSession(demoProfile);
@@ -832,12 +894,10 @@ if (selectedImage) {
           profile: withPhoto(match.profile),
         })),
       );
-      setStatus("Ranked by compatibility, city and long-term goals");
+      setStatus("Ranked by personality, values, city and long-term goals.");
     } catch {
       setMatches(buildFallbackMatches(profiles, profileId));
-      setStatus(
-        "Preview matches shown. Start the API for ranked backend recommendations.",
-      );
+      setStatus("Preview matches for now — live ranking returns with the service.");
     }
   }
 
@@ -884,15 +944,13 @@ if (selectedImage) {
         throw new Error("Report API unavailable");
       }
       setReport(await response.json());
-      setStatus("Detailed AI-style report is ready");
+        setStatus("Your compatibility intelligence is ready.");
     } catch {
       const matchProfile =
         profiles.find((profile) => profile.id === Number(matchProfileId)) ??
         selectedProfile;
       setReport(buildFallbackReport(loggedInProfile, matchProfile));
-      setStatus(
-        "Preview report shown. Start the backend for profile-specific scoring.",
-      );
+      setStatus("Preview insight shown — live scoring returns with the service.");
     } finally {
       setIsReportLoading(false);
     }
@@ -903,7 +961,7 @@ if (selectedImage) {
     setAiMessages((currentMessages) => [
       ...currentMessages,
       userMessage,
-      { role: "assistant", content: "Reading both profiles..." },
+      { role: "assistant", content: "SoulSync is understanding this match…" },
     ]);
     try {
       const response = await fetch(`${API_BASE_URL}/ai/chat`, {
@@ -931,10 +989,10 @@ if (selectedImage) {
       setAiMessages((currentMessages) =>
         replaceLastAssistantMessage(
           currentMessages,
-          "I could not reach the Spring Boot AI endpoint. Start the backend on port 8080, then ask again. If the backend is running, check its console for the Gemini provider warning.",
+          "I could not reach SoulSync Intelligence just now. Give it a moment and ask me again — your question is worth a proper answer.",
         ),
       );
-      setStatus(`AI request did not finish: ${error.message}`);
+      setStatus("SoulSync Intelligence could not answer just now. Please ask again in a moment.");
     }
   }
 
@@ -988,8 +1046,9 @@ if (selectedImage) {
         upsertInterestRequest(currentRequests, request),
       );
       setStatus(`Interest sent to ${request.receiverProfile.fullName}`);
+      setAlignedName(request.receiverProfile.fullName);
     } catch (error) {
-      setStatus(`Could not send interest: ${error.message}`);
+      setStatus("That interest could not be sent just now. Please try again in a moment.");
     }
   }
 
@@ -1010,9 +1069,10 @@ if (selectedImage) {
       await fetchRequests(loggedInProfileId);
       await fetchConversations(loggedInProfileId);
       openConversation(conversation);
-      setStatus("Request accepted. Your private chat is open.");
+      setStatus("Connection accepted. Your private chat is open.");
+      setAlignedName(otherConversationProfile(conversation, Number(loggedInProfileId))?.fullName || "");
     } catch (error) {
-      setStatus(`Could not accept request: ${error.message}`);
+      setStatus("That connection could not be accepted just now. Please try again in a moment.");
     }
   }
 
@@ -1033,9 +1093,9 @@ if (selectedImage) {
       setInterestRequests((currentRequests) =>
         upsertInterestRequest(currentRequests, request),
       );
-      setStatus("Request declined.");
+      setStatus("Not now — request set aside kindly.");
     } catch (error) {
-      setStatus(`Could not decline request: ${error.message}`);
+      setStatus("That could not be updated just now. Please try again in a moment.");
     }
   }
 
@@ -1118,7 +1178,7 @@ if (selectedImage) {
       setPersonMessages((currentMessages) =>
         currentMessages.filter((entry) => entry.id !== tempId),
       );
-      setStatus(`Message was not sent: ${error.message}`);
+      setStatus("Your message could not be sent just now. Please try again.");
     }
   }
 
@@ -1183,14 +1243,34 @@ if (selectedImage) {
           setSelectedProfileId(null);
           setReport(null);
           setIsAssistantOpen(false);
+          setMobileTab("matches");
           window.scrollTo({ top: 0, behavior: "smooth" });
+        }}
+        onDiscover={() => {
+          setSelectedProfileId(null);
+          setReport(null);
+          setIsAssistantOpen(false);
+          setMobileTab("discover");
+          window.setTimeout(() => document.getElementById("matches")?.scrollIntoView({ behavior: "smooth" }), 60);
+        }}
+        onConnections={() => {
+          setIsRequestCenterOpen(true);
+          window.setTimeout(() => document.getElementById("connection-requests")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+        }}
+        onMessages={() => {
+          setIsRequestCenterOpen(true);
+          window.setTimeout(() => document.getElementById("your-chats")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
         }}
         onOpenAdvisor={() => {
           if (selectedProfileId) {
             setAiMessages((current) => (current.length ? current : [AI_GREETING]));
             setIsAssistantOpen(true);
+          } else {
+            setStatus("Pick a profile first — SoulSync Intelligence works best with someone in mind.");
+            setSelectedProfileId(null);
+            setMobileTab("discover");
+            window.setTimeout(() => document.getElementById("matches")?.scrollIntoView({ behavior: "smooth" }), 60);
           }
-          else document.getElementById("matches")?.scrollIntoView({ behavior: "smooth" });
         }}
         onDeleteAccount={handleDeleteAccount}
         onOpenProfile={() => {
@@ -1234,6 +1314,7 @@ if (selectedImage) {
             selectedProfile.id,
           )}
           report={report}
+          matchScore={visibleMatches.find((match) => match.profile.id === selectedProfile.id)?.overallScore}
           isAssistantOpen={isAssistantOpen}
           isReportLoading={isReportLoading}
           aiMessages={aiMessages}
@@ -1339,19 +1420,26 @@ if (selectedImage) {
         activeTab={isProfileModalOpen ? "profile" : isRequestCenterOpen || selectedConversation ? "chats" : mobileTab}
         pendingCount={pendingIncomingRequests.length}
         onMatches={() => { setMobileTab("matches"); setSelectedProfileId(null); setIsRequestCenterOpen(false); setIsProfileModalOpen(false); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+        onDiscover={() => { setMobileTab("discover"); setSelectedProfileId(null); setIsRequestCenterOpen(false); setIsProfileModalOpen(false); window.setTimeout(() => document.getElementById("matches")?.scrollIntoView({ behavior: "smooth" }), 60); }}
         onShortlist={() => { setMobileTab("shortlist"); setSelectedProfileId(null); setIsRequestCenterOpen(false); setIsProfileModalOpen(false); window.scrollTo({ top: 0, behavior: "smooth" }); }}
         onChats={() => setIsRequestCenterOpen(true)}
         onProfile={() => setIsProfileModalOpen(true)}
+      />
+      <SoulsAligned
+        open={Boolean(alignedName)}
+        name={alignedName || ""}
+        onDone={() => setAlignedName(null)}
       />
     </main>
   );
 }
 
-function MobileTabBar({ profile, activeTab, pendingCount, onMatches, onShortlist, onChats, onProfile }) {
+function MobileTabBar({ profile, activeTab, pendingCount, onMatches, onDiscover, onShortlist, onChats, onProfile }) {
   const { shortlistIds } = useShortlist();
   const tabs = [
-    { id: "matches", label: "Matches", icon: <Heart size={22} />, onClick: onMatches, badge: 0 },
-    { id: "shortlist", label: "Shortlist", icon: <Bookmark size={22} />, onClick: onShortlist, badge: shortlistIds.length },
+    { id: "matches", label: "Home", icon: <Home size={22} />, onClick: onMatches, badge: 0 },
+    { id: "discover", label: "Discover", icon: <Compass size={22} />, onClick: onDiscover, badge: 0 },
+    { id: "shortlist", label: "Saved", icon: <Bookmark size={22} />, onClick: onShortlist, badge: shortlistIds.length },
     { id: "chats", label: "Chats", icon: <MessageCircle size={22} />, onClick: onChats, badge: pendingCount },
     { id: "profile", label: "Profile", icon: <img src={profile.photo} alt="" />, onClick: onProfile, badge: 0 },
   ];
@@ -1419,6 +1507,269 @@ function LoginScreen({ onLogin, onSignup, status, error, isLoading }) {
     }));
   }
 
+  const filled = (value) => String(value ?? "").trim() !== "";
+  const profileData = signupData.profile;
+  const signupReady =
+    filled(signupData.email) && /^\S+@\S+\.\S+$/.test(signupData.email.trim()) &&
+    filled(signupData.phone) && filled(signupData.password) &&
+    filled(profileData.fullName) && Number(profileData.age) > 0 &&
+    Number(profileData.heightCm) > 0 && filled(profileData.gender) &&
+    filled(profileData.city) && filled(profileData.state) &&
+    filled(profileData.religion) && filled(profileData.community) &&
+    filled(profileData.motherTongue) && filled(profileData.education) &&
+    filled(profileData.profession) && filled(profileData.annualIncome) &&
+    filled(profileData.diet) && filled(profileData.about) &&
+    filled(profileData.lifeGoals) && filled(profileData.partnerExpectations) &&
+    filled(profileData.interests) && filled(profileData.familyType) &&
+    filled(profileData.wantsChildren) && filled(profileData.relocation);
+  const submitSignup = () => {
+    if (signupReady && !isLoading) onSignup(signupData, selectedImage);
+  };
+
+  const signupSteps = [
+    {
+      id: "who-you-are",
+      question: "Who are you, really?",
+      hint: "The basics first — SoulSync reads beyond them, but it starts here.",
+      canContinue:
+        filled(profileData.fullName) && Number(profileData.age) > 0 &&
+        Number(profileData.heightCm) > 0 && filled(profileData.gender),
+      content: (
+        <div className="ss2-step-fields">
+          <TextInput
+            label="Full name"
+            value={signupData.profile.fullName}
+            onChange={(value) => updateSignupProfile("fullName", value)}
+          />
+          <div className="form-row">
+            <TextInput
+              label="Age"
+              type="number"
+              value={signupData.profile.age}
+              onChange={(value) => updateSignupProfile("age", value)}
+            />
+            <TextInput
+              label="Height cm"
+              type="number"
+              value={signupData.profile.heightCm}
+              onChange={(value) => updateSignupProfile("heightCm", value)}
+            />
+          </div>
+          <SelectInput
+            label="Gender"
+            value={signupData.profile.gender}
+            options={["Male", "Female"]}
+            onChange={(value) => updateSignupProfile("gender", value)}
+          />
+        </div>
+      ),
+    },
+    {
+      id: "your-world",
+      question: "What does your world look like?",
+      hint: "Your city, your roots, your work — the life someone would be joining.",
+      canContinue:
+        filled(profileData.city) && filled(profileData.state) &&
+        filled(profileData.religion) && filled(profileData.community) &&
+        filled(profileData.motherTongue) && filled(profileData.education) &&
+        filled(profileData.profession) && filled(profileData.annualIncome) &&
+        filled(profileData.diet),
+      content: (
+        <div className="ss2-step-fields">
+          <div className="form-row">
+            <TextInput
+              label="City"
+              value={signupData.profile.city}
+              onChange={(value) => updateSignupProfile("city", value)}
+            />
+            <TextInput
+              label="State"
+              value={signupData.profile.state}
+              onChange={(value) => updateSignupProfile("state", value)}
+            />
+          </div>
+          <div className="form-row">
+            <TextInput
+              label="Religion"
+              value={signupData.profile.religion}
+              onChange={(value) => updateSignupProfile("religion", value)}
+            />
+            <TextInput
+              label="Community"
+              value={signupData.profile.community}
+              onChange={(value) => updateSignupProfile("community", value)}
+            />
+          </div>
+          <TextInput
+            label="Mother tongue"
+            value={signupData.profile.motherTongue}
+            onChange={(value) => updateSignupProfile("motherTongue", value)}
+          />
+          <TextInput
+            label="Education"
+            value={signupData.profile.education}
+            onChange={(value) => updateSignupProfile("education", value)}
+          />
+          <TextInput
+            label="Profession"
+            value={signupData.profile.profession}
+            onChange={(value) => updateSignupProfile("profession", value)}
+          />
+          <div className="form-row">
+            <TextInput
+              label="Annual income"
+              value={signupData.profile.annualIncome}
+              onChange={(value) => updateSignupProfile("annualIncome", value)}
+            />
+            <SelectInput
+              label="Diet"
+              value={signupData.profile.diet}
+              options={["Vegetarian", "Non-vegetarian", "Eggetarian"]}
+              onChange={(value) => updateSignupProfile("diet", value)}
+            />
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: "what-matters",
+      question: "What matters to you?",
+      hint: "This is the part SoulSync actually matches on — be honest, be specific.",
+      canContinue:
+        filled(profileData.about) && filled(profileData.lifeGoals) &&
+        filled(profileData.partnerExpectations) && filled(profileData.interests) &&
+        filled(profileData.familyType) && filled(profileData.wantsChildren) &&
+        filled(profileData.relocation),
+      content: (
+        <div className="ss2-step-fields">
+          <TextArea
+            label="About you"
+            value={signupData.profile.about}
+            onChange={(value) => updateSignupProfile("about", value)}
+          />
+          <TextInput
+            label="Interests (comma separated)"
+            value={signupData.profile.interests}
+            onChange={(value) => updateSignupProfile("interests", value)}
+          />
+          <TextArea
+            label="Life goals"
+            value={signupData.profile.lifeGoals}
+            onChange={(value) => updateSignupProfile("lifeGoals", value)}
+          />
+          <TextArea
+            label="Partner expectations"
+            value={signupData.profile.partnerExpectations}
+            onChange={(value) =>
+              updateSignupProfile("partnerExpectations", value)
+            }
+          />
+          <div className="form-row">
+            <SelectInput
+              label="Family type"
+              value={signupData.profile.familyType}
+              options={["Nuclear family", "Joint family"]}
+              onChange={(value) => updateSignupProfile("familyType", value)}
+            />
+            <SelectInput
+              label="Wants children"
+              value={signupData.profile.wantsChildren}
+              options={["Yes", "Unsure", "No"]}
+              onChange={(value) => updateSignupProfile("wantsChildren", value)}
+            />
+          </div>
+          <TextInput
+            label="Relocation preference"
+            value={signupData.profile.relocation}
+            onChange={(value) => updateSignupProfile("relocation", value)}
+          />
+        </div>
+      ),
+    },
+    {
+      id: "photo-and-account",
+      question: "One photo, and you are in.",
+      hint: "A recent photo helps the right person recognise you. Your account details stay private.",
+      canContinue:
+        filled(signupData.email) && /^\S+@\S+\.\S+$/.test(signupData.email.trim()) &&
+        filled(signupData.phone) && filled(signupData.password) && !isLoading,
+      content: (
+        <div className="ss2-step-fields">
+          <div className="premium-photo-card">
+            <div className="photo-header">
+              <div className="photo-icon-box">
+                <Camera size={18} />
+              </div>
+              <div>
+                <h3>Profile Photo</h3>
+                <p>Add a recent photo to improve your profile visibility.</p>
+              </div>
+            </div>
+            <input
+              id="profilePhoto"
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(e) => setSelectedImage(e.target.files[0])}
+            />
+            <label htmlFor="profilePhoto" className="compact-upload">
+              <div className="compact-left">
+                {selectedImage ? (
+                  <img
+                    src={URL.createObjectURL(selectedImage)}
+                    className="mini-preview"
+                    alt=""
+                  />
+                ) : (
+                  <div className="upload-placeholder">
+                    <Upload size={24} />
+                  </div>
+                )}
+              </div>
+              <div className="compact-right">
+                <h4>
+                  {selectedImage ? "Photo Selected" : "Upload Profile Photo"}
+                </h4>
+                <span>
+                  {selectedImage ? selectedImage.name : "JPG, PNG • Max 10MB"}
+                </span>
+              </div>
+              <ChevronRight size={20} />
+            </label>
+          </div>
+          <TextInput
+            label="Email"
+            type="email"
+            value={signupData.email}
+            onChange={(value) =>
+              setSignupData({ ...signupData, email: value })
+            }
+          />
+          <TextInput
+            label="Phone"
+            value={signupData.phone}
+            onChange={(value) =>
+              setSignupData({ ...signupData, phone: value })
+            }
+          />
+          <TextInput
+            label="Password"
+            type="password"
+            value={signupData.password}
+            onChange={(value) =>
+              setSignupData({ ...signupData, password: value })
+            }
+          />
+          <p className="ss2-signup-note">
+            {isLoading
+              ? "Creating your profile…"
+              : "Signup and see who SoulSync finds for you."}
+          </p>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <main className="login-page">
       <CinematicIntro />
@@ -1430,13 +1781,21 @@ function LoginScreen({ onLogin, onSignup, status, error, isLoading }) {
           sizes="(max-width: 979px) 100vw, 60vw"
           alt="Indian bride and groom smiling at their wedding"
         />
+        <IntelligenceNetwork />
         <div className="login-brand-lockup">
           <span className="brand-mark">SS</span>
           <span>SoulSync AI</span>
         </div>
+        <ThemeToggle className="ss2-login-theme" />
         <div className="login-photo-caption">
-          <span className="caption-kicker">Invitation-only matrimony</span>
-          <strong>Meet with clarity before families meet.</strong>
+          <span className="caption-kicker">SoulSync AI</span>
+          <h2 className="ss2-hero-title">
+            Find someone who <span className="ss2-hero-serif">gets you.</span>
+          </h2>
+          <p className="ss2-hero-sub">
+            Not just your profile. Your personality. Your ambitions. Your way
+            of loving.
+          </p>
           <span>
             Profile context, family expectations and AI-guided questions in one
             private match room.
@@ -1449,12 +1808,14 @@ function LoginScreen({ onLogin, onSignup, status, error, isLoading }) {
           <p className="eyebrow">SoulSync AI</p>
           <h1>
             {mode === "login"
-              ? "Enter your private match room."
-              : "Create a profile worthy of the right introduction."}
+              ? "Find someone who gets you."
+              : "Tell us who you are."}
           </h1>
           <p className="intro-text">
-            Login to review ranked Indian profiles, open a detailed biodata and
-            ask the AI advisor for a balanced compatibility view.
+            Not just your profile. Your personality. Your ambitions. Your way
+            of loving. Login to review ranked profiles, open a detailed
+            biodata and ask SoulSync Intelligence for a balanced compatibility
+            view.
           </p>
         </div>
 
@@ -1465,7 +1826,7 @@ function LoginScreen({ onLogin, onSignup, status, error, isLoading }) {
           </div>
           <div>
             <strong>AI</strong>
-            <span>private advisor</span>
+            <span>SoulSync Intelligence</span>
           </div>
           <div>
             <strong>1:1</strong>
@@ -1475,7 +1836,7 @@ function LoginScreen({ onLogin, onSignup, status, error, isLoading }) {
 
         <p className="login-status">{status}</p>
 
-        {error && <p className="form-error">{error}</p>}
+        {error && <p className="form-error" role="alert">{error}</p>}
 
         <div className="private-access">
           <div className="private-access-heading">
@@ -1485,13 +1846,17 @@ function LoginScreen({ onLogin, onSignup, status, error, isLoading }) {
 
           <div className="auth-tabs">
             <button
+              type="button"
               className={mode === "login" ? "tab-button active" : "tab-button"}
+              aria-pressed={mode === "login"}
               onClick={() => setMode("login")}
             >
               Login
             </button>
             <button
+              type="button"
               className={mode === "signup" ? "tab-button active" : "tab-button"}
+              aria-pressed={mode === "signup"}
               onClick={() => setMode("signup")}
             >
               Signup
@@ -1534,209 +1899,14 @@ function LoginScreen({ onLogin, onSignup, status, error, isLoading }) {
               className="auth-form signup-form"
               onSubmit={(event) => {
                 event.preventDefault();
-                onSignup(signupData,selectedImage);
+                submitSignup();
               }}
             >
-              <TextInput
-                label="Email"
-                type="email"
-                value={signupData.email}
-                onChange={(value) =>
-                  setSignupData({ ...signupData, email: value })
-                }
+              <OnboardingSteps
+                className="ss2-signup-steps"
+                steps={signupSteps}
+                onComplete={submitSignup}
               />
-              <TextInput
-                label="Phone"
-                value={signupData.phone}
-                onChange={(value) =>
-                  setSignupData({ ...signupData, phone: value })
-                }
-              />
-              <TextInput
-                label="Password"
-                type="password"
-                value={signupData.password}
-                onChange={(value) =>
-                  setSignupData({ ...signupData, password: value })
-                }
-              />
-              <TextInput
-                label="Full name"
-                value={signupData.profile.fullName}
-                onChange={(value) => updateSignupProfile("fullName", value)}
-              />
-
-              <div className="form-row">
-                <TextInput
-                  label="Age"
-                  type="number"
-                  value={signupData.profile.age}
-                  onChange={(value) => updateSignupProfile("age", value)}
-                />
-                <TextInput
-                  label="Height cm"
-                  type="number"
-                  value={signupData.profile.heightCm}
-                  onChange={(value) => updateSignupProfile("heightCm", value)}
-                />
-              </div>
-
-              <div className="form-row">
-                <SelectInput
-                  label="Gender"
-                  value={signupData.profile.gender}
-                  options={["Male", "Female"]}
-                  onChange={(value) => updateSignupProfile("gender", value)}
-                />
-                <SelectInput
-                  label="Diet"
-                  value={signupData.profile.diet}
-                  options={["Vegetarian", "Non-vegetarian", "Eggetarian"]}
-                  onChange={(value) => updateSignupProfile("diet", value)}
-                />
-              </div>
-
-              <div className="form-row">
-                <TextInput
-                  label="City"
-                  value={signupData.profile.city}
-                  onChange={(value) => updateSignupProfile("city", value)}
-                />
-                <TextInput
-                  label="State"
-                  value={signupData.profile.state}
-                  onChange={(value) => updateSignupProfile("state", value)}
-                />
-              </div>
-
-              <div className="form-row">
-                <TextInput
-                  label="Religion"
-                  value={signupData.profile.religion}
-                  onChange={(value) => updateSignupProfile("religion", value)}
-                />
-                <TextInput
-                  label="Community"
-                  value={signupData.profile.community}
-                  onChange={(value) => updateSignupProfile("community", value)}
-                />
-              </div>
-
-              <TextInput
-                label="Mother tongue"
-                value={signupData.profile.motherTongue}
-                onChange={(value) => updateSignupProfile("motherTongue", value)}
-              />
-              <TextInput
-                label="Education"
-                value={signupData.profile.education}
-                onChange={(value) => updateSignupProfile("education", value)}
-              />
-              <TextInput
-                label="Profession"
-                value={signupData.profile.profession}
-                onChange={(value) => updateSignupProfile("profession", value)}
-              />
-              <TextInput
-                label="Annual income"
-                value={signupData.profile.annualIncome}
-                onChange={(value) => updateSignupProfile("annualIncome", value)}
-              />
-              <TextInput
-                label="Relocation preference"
-                value={signupData.profile.relocation}
-                onChange={(value) => updateSignupProfile("relocation", value)}
-              />
-              <TextArea
-                label="About you"
-                value={signupData.profile.about}
-                onChange={(value) => updateSignupProfile("about", value)}
-              />
-              <TextArea
-                label="Life goals"
-                value={signupData.profile.lifeGoals}
-                onChange={(value) => updateSignupProfile("lifeGoals", value)}
-              />
-              <TextArea
-                label="Partner expectations"
-                value={signupData.profile.partnerExpectations}
-                onChange={(value) =>
-                  updateSignupProfile("partnerExpectations", value)
-                }
-              />
-
-              <div className="premium-photo-card">
-
-  <div className="photo-header">
-
-    <div className="photo-icon-box">
-      <Camera size={18}/>
-    </div>
-
-    <div>
-      <h3>Profile Photo</h3>
-      <p>Add a recent photo to improve your profile visibility.</p>
-    </div>
-
-  </div>
-
-  <input
-      id="profilePhoto"
-      type="file"
-      accept="image/*"
-      hidden
-      onChange={(e)=>setSelectedImage(e.target.files[0])}
-  />
-
-  <label htmlFor="profilePhoto" className="compact-upload">
-
-      <div className="compact-left">
-
-          {
-            selectedImage ?
-
-            <img
-                src={URL.createObjectURL(selectedImage)}
-                className="mini-preview"
-            />
-
-            :
-
-            <div className="upload-placeholder">
-
-                <Upload size={24}/>
-
-            </div>
-
-          }
-
-      </div>
-
-      <div className="compact-right">
-
-          <h4>
-            {selectedImage ? "Photo Selected" : "Upload Profile Photo"}
-          </h4>
-
-          <span>
-            {selectedImage
-              ? selectedImage.name
-              : "JPG, PNG • Max 10MB"}
-          </span>
-
-      </div>
-
-      <ChevronRight size={20}/>
-
-  </label>
-
-</div>
-
-              <button className="primary-button" disabled={isLoading}>
-                {isLoading
-                  ? "Creating profile..."
-                  : "Signup and see my matches"}
-              </button>
             </form>
           )}
         </div>
@@ -1813,6 +1983,9 @@ function TopNav({
   conversationCount,
   onOpenRequestCenter,
   onGoMatches,
+  onDiscover,
+  onConnections,
+  onMessages,
   onOpenAdvisor,
   onOpenProfile,
   onDeleteAccount,
@@ -1840,22 +2013,35 @@ function TopNav({
     };
   }, [showMenu]);
   return (
-    <nav className="top-nav">
-      <button className="brand-button" onClick={onGoMatches}>
+    <nav className="top-nav" aria-label="Primary">
+      <button className="brand-button" onClick={onGoMatches} aria-label="SoulSync AI — home">
         <span className="brand-mark small">SS</span>
         SoulSync AI
       </button>
       <div className="nav-links">
-        <button type="button" onClick={onGoMatches}>Matches</button>
-        <button type="button" onClick={onOpenAdvisor}>AI advisor</button>
+        <button type="button" onClick={onGoMatches}>Home</button>
+        <button type="button" onClick={onDiscover}>Discover</button>
+        <button type="button" onClick={onConnections} aria-label={pendingRequestCount > 0 ? `Connections, ${pendingRequestCount} waiting` : "Connections"}>
+          Connections
+          {pendingRequestCount > 0 && (
+            <span className="nav-badge">{pendingRequestCount}</span>
+          )}
+        </button>
+        <button type="button" onClick={onMessages} aria-label={`Messages, ${conversationCount} chats`}>
+          Messages
+          {conversationCount > 0 && <small>{conversationCount}</small>}
+        </button>
+        <button type="button" onClick={onOpenAdvisor}>SoulSync AI</button>
+        <button type="button" onClick={onOpenProfile}>Profile</button>
       </div>
       <div className="mobile-top-actions">
         <button type="button" className="mobile-icon-button" onClick={onOpenFilters} aria-label="Filters">
           <SlidersHorizontal size={20} />
         </button>
         <NotificationCenter requests={requests} conversations={conversations} currentProfileId={profile.id} onOpenRequests={onOpenRequestCenter} apiBase={API_BASE_URL} />
+        <ThemeToggle />
       </div>
-      <button className="nav-request-button" onClick={onOpenRequestCenter}>
+      <button className="nav-request-button" onClick={onOpenRequestCenter} aria-label={pendingRequestCount > 0 ? `Connection requests, ${pendingRequestCount} waiting` : "Connection requests"}>
         Requests
         {pendingRequestCount > 0 && (
           <span className="nav-badge">{pendingRequestCount}</span>
@@ -1866,9 +2052,17 @@ function TopNav({
         className="nav-profile"
         ref={navProfileRef}
         role="button"
+        tabIndex={0}
+        aria-label="Your profile menu"
         aria-haspopup="menu"
         aria-expanded={showMenu}
         onClick={() => setShowMenu((open) => !open)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            setShowMenu((open) => !open);
+          }
+        }}
       >
         <img src={profile.photo} alt="" />
         <span>{profile.fullName}</span>
@@ -1925,7 +2119,7 @@ function TopNav({
             >
               <div>
                 <Heart size={18} />
-                <span>My Matches</span>
+                <span>Discover</span>
               </div>
               <ChevronRight size={16} />
             </button>
@@ -1972,23 +2166,44 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
     && (view !== "shortlist" || shortlistIds.some((id) => Number(id) === Number(m.profile.id)))
     && (!filteredIds || filteredIds.some((id) => Number(id) === Number(m.profile.id))));
   const bestScore = matches[0]?.overallScore ?? 0;
+  const bestMatch = displayMatches[0] || matches[0] || null;
+  const worthExploring =
+    displayMatches.filter((match) => (match.overallScore ?? 0) >= 75).length ||
+    displayMatches.length;
+  const greeting = greetingFor(new Date(), profile.fullName);
+  const thoughtText = bestMatch
+    ? `${firstName(bestMatch.profile.fullName)} is at ${bestMatch.overallScore}% alignment with you today. ${matchInsight(profile, bestMatch.profile, bestMatch)}`
+    : "Your person is not a profile to scroll past. When SoulSync finds someone who truly fits your world, they will appear here first.";
 
   return (
     <>
       <section className="dashboard-hero">
         <div>
-          <p className="eyebrow">Your match room</p>
-          <h1>
-            Namaste {firstName(profile.fullName)}. Your strongest conversations
-            start here.
-          </h1>
+          <p className="eyebrow">Your SoulSync today</p>
+          <h1>{greeting}.</h1>
           <p className="intro-text">{status}</p>
           <div className="hero-stats">
-            <Metric number={displayMatches.length} label="recommended profiles" />
-            <Metric number={`${bestScore}%`} label="strongest score today" />
+            <Metric number={worthExploring} label="connections worth exploring" />
+            <Metric number={`${bestScore}%`} label="strongest alignment today" />
             <Metric number="6" label="pre-marriage questions in each report" />
           </div>
         </div>
+      </section>
+
+      <section className="ss2-today-strip" id="today" aria-label="Your SoulSync today">
+        <div className="ss2-today-strip-head">
+          <div>
+            <InsightLabel>YOUR SOULSYNC TODAY</InsightLabel>
+            <h2>{greeting}.</h2>
+            <p className="ss2-today-strip-sub">
+              <span className="ss2-today-count">
+                {worthExploring} connection{worthExploring === 1 ? "" : "s"} worth exploring
+              </span>{" "}
+              — ranked by who you are, not just your biodata.
+            </p>
+          </div>
+        </div>
+        <ThoughtCard text={thoughtText} />
       </section>
 
 
@@ -1997,12 +2212,17 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
       </section>
       <section className="match-section" id="matches">
         <div className="section-heading">
-          <p className="eyebrow">{view === "shortlist" ? "Your shortlist" : "Recommended matches"}</p>
+          <p className="eyebrow">{view === "shortlist" ? "Saved profiles" : "Discover"}</p>
           <h3>
-            {view === "shortlist" ? "Profiles you saved for a closer look." : "Ranked for your city, lifestyle, family plan and long-term goals."}
+            {view === "shortlist" ? "Profiles you saved for a closer look." : "People who might actually get you."}
           </h3>
         </div>
-        {status && status.toLowerCase().includes("connecting") && displayMatches.length === 0 ? <SkeletonCards count={6} /> : displayMatches.length === 0 ? <EmptyState title={view === "shortlist" ? "No shortlisted profiles yet" : "No matches found"} message={view === "shortlist" ? "Tap the bookmark on any profile and it will wait for you here." : "Try widening your filters — your person may be one adjustment away."} /> : null}
+        {status && status.toLowerCase().includes("getting your world ready") && displayMatches.length === 0 ? (
+          <>
+            <p className="ss2-loading-note" role="status">SoulSync is understanding who fits your world…</p>
+            <SkeletonCards count={6} />
+          </>
+        ) : displayMatches.length === 0 ? <EmptyState title={view === "shortlist" ? "No one saved yet" : "No one new to discover yet"} message={view === "shortlist" ? "Tap Save on any profile and they will wait for you here." : "SoulSync is still looking. Try widening your filters — your person may be one adjustment away."} /> : null}
         {passedIds.length > 0 && displayMatches.length === 0 && (
           <button type="button" className="secondary-button pass-reset" onClick={() => setPassedIds([])}>Show passed profiles again</button>
         )}
@@ -2010,6 +2230,7 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
           {displayMatches.map((match) => (
             <MatchCard
               match={match}
+              me={profile}
               key={match.profile.id}
               onOpenProfile={onOpenProfile}
               onReport={onReport}
@@ -2044,8 +2265,9 @@ function SiteFooter() {
   );
 }
 
-function MatchCard({ match, onOpenProfile, onReport, request, conversation, onPass, onSendInterest, onOpenConversation }) {
+function MatchCard({ match, me, onOpenProfile, onReport, request, conversation, onPass, onSendInterest, onOpenConversation }) {
   const profile = match.profile;
+  const shared = sharedSignals(me, profile);
 
   return (
     <article className="match-card">
@@ -2054,7 +2276,7 @@ function MatchCard({ match, onOpenProfile, onReport, request, conversation, onPa
         onClick={() => onOpenProfile(profile.id)}
       >
         <img src={profile.photo} alt={`${profile.fullName} profile`} loading="lazy" />
-        <span className="score-chip">{match.overallScore}% match</span>
+        <span className="score-chip">{match.overallScore}% compatible</span>
         <span className="match-overlay">
           <span className="match-overlay-name">{profile.fullName}, {profile.age}</span>
           <span className="match-overlay-meta">{profile.profession} · {profile.city}</span>
@@ -2084,7 +2306,22 @@ function MatchCard({ match, onOpenProfile, onReport, request, conversation, onPa
         </div>
         <VerificationBadges profile={profile} compact />
         <ManagedByTag profile={profile} />
-        <ShortlistButton profileId={profile.id} />
+        {shared.chips.length > 0 && (
+          <div className="ss2-card-chips" aria-label={`Shared with ${profile.fullName}`}>
+            {shared.chips.map((chip) => (
+              <span
+                key={chip.label}
+                className={chip.kind === "values" ? "ss2-card-chip ss2-card-chip--values" : "ss2-card-chip"}
+              >
+                {chip.label}
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="ss2-card-insight">
+          <InsightLabel />
+          <p>{matchInsight(me, profile, match)}</p>
+        </div>
         <p>{profile.about}</p>
         <ul className="reason-list">
           {match.topReasons.map((reason) => (
@@ -2093,7 +2330,7 @@ function MatchCard({ match, onOpenProfile, onReport, request, conversation, onPa
         </ul>
         <div className="card-actions">
           {conversation ? (
-            <button type="button" className="primary-button small mobile-interest-btn" onClick={() => onOpenConversation?.(conversation)}>
+            <button type="button" className="primary-button small mobile-interest-btn" onClick={() => onOpenConversation?.(conversation)} aria-label={`Chat with ${profile.fullName}`}>
               Chat now
             </button>
           ) : request?.status === "PENDING" ? (
@@ -2101,22 +2338,35 @@ function MatchCard({ match, onOpenProfile, onReport, request, conversation, onPa
               Interest sent ✓
             </button>
           ) : (
-            <button type="button" className="primary-button small mobile-interest-btn" onClick={onSendInterest}>
-              Send interest
+            <button type="button" className="primary-button small mobile-interest-btn" onClick={onSendInterest} aria-label={`Connect with ${profile.fullName}`}>
+              Connect
             </button>
           )}
           <button
+            type="button"
             className="secondary-button"
             onClick={() => onOpenProfile(profile.id)}
+            aria-label={`Explore ${profile.fullName}'s profile`}
           >
-            Open profile
+            Explore
           </button>
           <button
+            type="button"
             className="primary-button small"
             onClick={() => onReport(profile.id)}
+            aria-label={`See compatibility intelligence for ${profile.fullName}`}
           >
-            Ask AI
+            Compatibility
           </button>
+          <button
+            type="button"
+            className="secondary-button ss2-card-pass"
+            onClick={onPass}
+            aria-label={`Pass on ${profile.fullName}`}
+          >
+            Pass
+          </button>
+          <ShortlistButton profileId={profile.id} />
         </div>
       </div>
     </article>
@@ -2129,6 +2379,7 @@ function ProfileDetail({
   request,
   conversation,
   report,
+  matchScore,
   isAssistantOpen,
   isReportLoading,
   aiMessages,
@@ -2160,9 +2411,13 @@ function ProfileDetail({
             </div>
           </div>
           <div className="detail-copy">
-            <p className="eyebrow">Profile detail</p>
+            <p className="eyebrow">Identity</p>
             <h1>{profile.fullName}</h1>
             <p className="intro-text">{profile.about}</p>
+            <div className="ss2-card-insight">
+              <InsightLabel />
+              <p>{matchInsight(loggedInProfile, profile, { topReasons: [] })}</p>
+            </div>
             <div className="profile-facts">
               <span>{profile.age} years</span>
               <span>{profile.heightCm} cm</span>
@@ -2177,15 +2432,15 @@ function ProfileDetail({
               disabled={isReportLoading}
             >
               {isReportLoading
-                ? "Preparing report..."
-                : `AI report with ${firstName(loggedInProfile.fullName)}`}
+                ? "SoulSync is understanding this match…"
+                : `Compatibility with ${firstName(profile.fullName)}`}
             </button>
             <button
               className="secondary-button detail-chat-button"
               onClick={onToggleAssistant}
               id="advisor"
             >
-              Chat with AI advisor
+              Ask SoulSync AI
             </button>
             <ConnectionActions
               request={request}
@@ -2201,24 +2456,89 @@ function ProfileDetail({
         </div>
       </section>
 
-      <section className="bio-section">
-        <ProfileInfo
-          title="Career"
-          lines={[profile.profession, profile.education, profile.annualIncome]}
-        />
-        <ProfileInfo
-          title="Lifestyle"
-          lines={[
-            profile.diet,
-            profile.familyType,
-            `Children: ${profile.wantsChildren}`,
-            profile.relocation,
-          ]}
-        />
-        <ProfileInfo
-          title="Life goal"
-          lines={[profile.lifeGoals ?? "Ask directly about long-term goals."]}
-        />
+      <section className="ss2-story" aria-label={`${profile.fullName}'s story`}>
+        <div className="ss2-story-grid">
+          <article className="ss2-story-section">
+            <p className="eyebrow">Identity</p>
+            <h3 className="ss2-story-title">Who {firstName(profile.fullName)} is</h3>
+            <p className="ss2-story-text">{profile.about}</p>
+            <p className="ss2-story-text">
+              {[`${profile.age} years`, `${profile.heightCm} cm`, profile.religion,
+                profile.community, profile.motherTongue].filter(Boolean).join(" · ")}
+            </p>
+          </article>
+          <article className="ss2-story-section">
+            <p className="eyebrow">Their world</p>
+            <h3 className="ss2-story-title">The life you would join</h3>
+            <p className="ss2-story-text">
+              <strong>{profile.profession}</strong>
+              {profile.education ? ` · ${profile.education}` : ""}
+              {profile.annualIncome ? ` · ${profile.annualIncome}` : ""}
+            </p>
+            <p className="ss2-story-text">
+              Based in {profile.city}, {profile.state}. {profile.relocation}
+            </p>
+            <p className="ss2-story-text">
+              {[profile.diet, profile.familyType].filter(Boolean).join(" · ")}
+            </p>
+          </article>
+          <article className="ss2-story-section">
+            <p className="eyebrow">What matters to them</p>
+            <h3 className="ss2-story-title">Goals, family, expectations</h3>
+            <p className="ss2-story-text">
+              {profile.lifeGoals ?? "Ask directly about long-term goals."}
+            </p>
+            {profile.partnerExpectations && (
+              <p className="ss2-story-text">{profile.partnerExpectations}</p>
+            )}
+            <p className="ss2-story-text">
+              Children: {profile.wantsChildren || "Ask them directly"}
+            </p>
+            {listOf(profile.interests).length > 0 && (
+              <div className="ss2-story-chips">
+                {listOf(profile.interests).map((interest) => (
+                  <span key={interest} className="ss2-card-chip">{interest}</span>
+                ))}
+              </div>
+            )}
+          </article>
+          <article className="ss2-story-section">
+            <p className="eyebrow">Your connection</p>
+            <h3 className="ss2-story-title">Where you already meet</h3>
+            {sharedSignals(loggedInProfile, profile).chips.length > 0 ? (
+              <div className="ss2-story-chips">
+                {sharedSignals(loggedInProfile, profile).chips.map((chip) => (
+                  <span
+                    key={chip.label}
+                    className={chip.kind === "values" ? "ss2-card-chip ss2-card-chip--values" : "ss2-card-chip"}
+                  >
+                    {chip.label}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+            <p className="ss2-story-text">
+              {matchInsight(loggedInProfile, profile, { topReasons: [] })}
+            </p>
+          </article>
+        </div>
+        <article className="ss2-story-section">
+          <InsightLabel>SOULSYNC INSIGHT</InsightLabel>
+          <h3 className="ss2-story-title">
+            How you and {firstName(profile.fullName)} align
+          </h3>
+          <p className="ss2-story-text">
+            {isReportLoading
+              ? "SoulSync is understanding this match…"
+              : "Personality, life goals, communication, lifestyle and values — read together, not as a single number."}
+          </p>
+          <CompatibilityIntelligence
+            score={report?.overallScore ?? matchScore}
+            profile={profile}
+            me={loggedInProfile}
+            report={report}
+          />
+        </article>
       </section>
 
       <div className="detail-sticky-actions">
@@ -2227,15 +2547,17 @@ function ProfileDetail({
         ) : request?.status === "PENDING" ? (
           <button type="button" className="primary-button" disabled><Check size={18} /> Interest sent</button>
         ) : (
-          <button type="button" className="primary-button" onClick={onSendInterest}><Heart size={18} /> Send interest</button>
+          <button type="button" className="primary-button" onClick={onSendInterest} aria-label={`Connect with ${profile.fullName}`}><Heart size={18} /> Connect</button>
         )}
-        <button type="button" className="secondary-button" onClick={onToggleAssistant}><Sparkles size={18} /> AI Advisor</button>
+        <button type="button" className="secondary-button" onClick={onToggleAssistant}><Sparkles size={18} /> SoulSync AI</button>
         <ShortlistButton profileId={profile.id} label={false} />
       </div>
 
       {isAssistantOpen && (
         <AssistantPopover
           messages={aiMessages}
+          me={loggedInProfile}
+          profile={profile}
           onClose={onToggleAssistant}
           onReport={onReport}
           onSendMessage={onSendAiMessage}
@@ -2278,17 +2600,17 @@ function ConnectionActions({
   }
 
   if (request?.status === "DECLINED") {
-    return <p className="connection-note">This request was declined.</p>;
+    return <p className="connection-note">This connection was set aside. Other people who get you are still out there.</p>;
   }
 
   return (
     <button className="primary-button" onClick={onSendInterest}>
-      Send interest
+      Connect
     </button>
   );
 }
 
-function AssistantPopover({ messages, onClose, onReport, onSendMessage }) {
+function AssistantPopover({ messages, me, profile, onClose, onReport, onSendMessage }) {
   useScrollLock(true); // background locked; only this chat scrolls
   const [message, setMessage] = useState(
     "Is this a good match for me? Tell me honestly.",
@@ -2301,16 +2623,65 @@ function AssistantPopover({ messages, onClose, onReport, onSendMessage }) {
 
   return (
     <div className="grand-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-    <div className="assistant-popover" role="dialog" aria-modal="true" aria-label="Chat with AI advisor">
+    <div className="assistant-popover" role="dialog" aria-modal="true" aria-label="SoulSync Intelligence">
       <div className="assistant-chat-header">
         <div className="assistant-avatar">AI</div>
         <div>
-          <p className="eyebrow">Real AI assistant</p>
-          <h3>Let me help you.</h3>
+          <InsightLabel>SOULSYNC INTELLIGENCE</InsightLabel>
+          <h3>{greetingFor(new Date(), me?.fullName)}.</h3>
         </div>
-        <button className="assistant-close" onClick={onClose} aria-label="Close AI advisor">
+        <button className="assistant-close" onClick={onClose} aria-label="Close SoulSync Intelligence">
           Close
         </button>
+      </div>
+
+      <div className="ss2-assistant-home">
+        <p>
+          {profile
+            ? `I have read both your profiles. Ask me about ${firstName(profile.fullName)} — honestly, gently, and with your future in mind.`
+            : "Ask me about a match, your profile, or what to say next."}
+        </p>
+        <div className="ss2-prompt-chips" aria-label="Suggested questions">
+          {[
+            {
+              label: "Understand a match",
+              prompt: profile
+                ? `Help me understand ${firstName(profile.fullName)} as a person — personality, ambitions and way of loving. Is this match right for me?`
+                : "Help me understand this match as a person. Is it right for me?",
+            },
+            {
+              label: "Start a conversation",
+              prompt: profile
+                ? `Give me a warm, specific first message I can send to ${firstName(profile.fullName)}, based on what we share.`
+                : "Give me a warm, specific first message based on what we share.",
+            },
+            {
+              label: "Improve my profile",
+              prompt: "How can I improve my profile so the right person truly gets who I am?",
+            },
+            {
+              label: "Relationship advice",
+              prompt: profile
+                ? `What should ${firstName(profile.fullName)} and I discuss honestly before our families meet?`
+                : "What should we discuss honestly before our families meet?",
+            },
+            {
+              label: "Understand compatibility",
+              prompt: profile
+                ? `Explain my compatibility with ${firstName(profile.fullName)} — personality, life goals, communication, lifestyle and values.`
+                : "Explain our compatibility — personality, life goals, communication, lifestyle and values.",
+            },
+          ].map((chip) => (
+            <button
+              key={chip.label}
+              type="button"
+              className="ss2-prompt-chip"
+              onClick={() => onSendMessage(chip.prompt)}
+            >
+              {chip.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="chat-window">
@@ -2347,12 +2718,13 @@ function AssistantPopover({ messages, onClose, onReport, onSendMessage }) {
           }}
           placeholder="Ask about this match, family, career, city, children plans..."
           rows="3"
+          aria-label="Ask SoulSync Intelligence"
         />
         <div className="assistant-actions">
           <button type="button" className="secondary-button" onClick={onReport}>
-            Full report
+            Compatibility report
           </button>
-          <button className="primary-button small">Ask AI</button>
+          <button className="primary-button small">Ask SoulSync AI</button>
         </div>
       </form>
     </div>
@@ -2385,17 +2757,17 @@ function RequestCenter({
 
   return (
     <div className="grand-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-    <aside className="request-center" role="dialog" aria-modal="true" aria-label="Requests and chats">
-      <button className="assistant-close" onClick={onClose} aria-label="Close requests">
+    <aside className="request-center" role="dialog" aria-modal="true" aria-label="Connection requests and messages">
+      <button className="assistant-close" onClick={onClose} aria-label="Close connection requests">
         Close
       </button>
-      <p className="eyebrow">Requests and chats</p>
-      <h3>People waiting for your answer.</h3>
+      <p className="eyebrow">Connection Requests</p>
+      <h3>People interested in you.</h3>
 
-      <div className="request-center-section">
-        <h4>Incoming requests</h4>
+      <div className="request-center-section" id="connection-requests">
+        <h4>People interested in you</h4>
         {incoming.length === 0 ? (
-          <p>No incoming interest requests yet.</p>
+          <p>No one is waiting on your answer yet. When someone feels a connection, they will appear here.</p>
         ) : (
           incoming.map((request) => (
             <InterestRequestItem
@@ -2411,10 +2783,10 @@ function RequestCenter({
         )}
       </div>
 
-      <div className="request-center-section">
-        <h4>Your chats</h4>
+      <div className="request-center-section" id="your-chats">
+        <h4>Messages</h4>
         {conversations.length === 0 ? (
-          <p>Accept a request to unlock private chat.</p>
+          <p>Connect with someone to unlock a private conversation.</p>
         ) : (
           conversations.map((conversation) => {
             const otherProfile = otherConversationProfile(
@@ -2441,7 +2813,7 @@ function RequestCenter({
       <div className="request-center-section">
         <h4>Sent by you</h4>
         {outgoing.length === 0 ? (
-          <p>You have not sent any interest request yet.</p>
+          <p>You have not reached out to anyone yet. Someone who gets you may be one Connect away.</p>
         ) : (
           outgoing.map((request) => (
             <InterestRequestItem
@@ -2482,20 +2854,38 @@ function InterestRequestItem({
         <span className={`request-status ${request.status.toLowerCase()}`}>
           {request.status}
         </span>
+        <div className="ss2-request-insight">
+          <InsightLabel />
+          <p>{matchInsight(loggedInProfile, profile, { topReasons: [] })}</p>
+          {sharedSignals(loggedInProfile, profile).chips.length > 0 && (
+            <div className="ss2-card-chips">
+              {sharedSignals(loggedInProfile, profile).chips.map((chip) => (
+                <span
+                  key={chip.label}
+                  className={chip.kind === "values" ? "ss2-card-chip ss2-card-chip--values" : "ss2-card-chip"}
+                >
+                  {chip.label}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
       {request.status === "PENDING" && isReceiver && (
         <div className="request-actions">
           <button
             className="primary-button small"
             onClick={() => onAccept(request.id)}
+            aria-label={`Connect with ${profile.fullName}`}
           >
-            Accept
+            Connect
           </button>
           <button
             className="secondary-button"
             onClick={() => onDecline(request.id)}
+            aria-label={`Not now for ${profile.fullName}`}
           >
-            Decline
+            Not now
           </button>
         </div>
       )}
@@ -2551,10 +2941,16 @@ function PersonChatPopover({
         </button>
       </div>
 
+      <ConversationStarters
+        className="ss2-chat-starters"
+        me={loggedInProfile}
+        other={otherProfile}
+        onUse={(text) => setDraft(text)}
+      />
       <div className="person-chat-window">
         {messages.length === 0 ? (
           <p className="empty-chat">
-            Chat is unlocked. Send a respectful first message.
+            You are connected. Say hello like a person, not a profile — a starter above can help.
           </p>
         ) : (
           messages.map((message) => {
@@ -2592,6 +2988,7 @@ function PersonChatPopover({
           }}
           placeholder={`Write to ${firstName(otherProfile.fullName)}...`}
           rows="3"
+          aria-label={`Message ${firstName(otherProfile.fullName)}`}
         />
         <button className="primary-button small">Send</button>
       </form>
@@ -2648,14 +3045,14 @@ function ReportDialog({ report }) {
     <section className="report-dialog">
       <div className="report-panel">
         <div className="report-header">
-          <p className="eyebrow">Detailed AI compatibility report</p>
+          <InsightLabel>COMPATIBILITY INTELLIGENCE</InsightLabel>
           <h2>{report.overallScore}/100 compatibility</h2>
           <p>{report.summary}</p>
           <strong>Confidence: {report.confidence}</strong>
         </div>
         {report.aiNarrative && (
           <article className="ai-narrative">
-            <p className="eyebrow">AI advisor note</p>
+            <InsightLabel />
             <AiText text={report.aiNarrative} />
           </article>
         )}
