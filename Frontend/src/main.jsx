@@ -23,12 +23,13 @@ import "./app.css";
 import "./cinematic.css";
 import EditProfileModal from "./EditProfileModal";
 import { VerificationBadges, ManagedByTag, PrivacyControls, ReportBlockMenu, getBlockedIds, ShortlistButton, recordRecentlyViewed, RecentlyViewed, WhoViewedMe, AdvancedFilters, NotificationCenter, useShortlist, CompatibilityReportDownload, BiodataGenerator, KundliMatch } from "./features";
-import { ErrorBoundary, SkeletonCards, EmptyState, trackEvent, AnalyticsPanel } from "./polish.jsx";
+import { ErrorBoundary, SkeletonCards, EmptyState, trackEvent } from "./polish.jsx";
 import InstallPrompt from "./InstallPrompt";
 import { registerServiceWorker } from "./pwa";
 import NotificationPrompt, { NotificationToast } from "./NotificationPrompt";
 import { syncPushSubscription, showLocalNotification } from "./push";
 import "./mobile.css"; // mobile UX/perf layer
+import "./premium.css"; // unified design system, wins ties
 import { useScrollLock } from "./scrollLock";
 import "./scroll-lock.css"; // last: modal scroll containment wins ties
 
@@ -640,7 +641,7 @@ function App() {
           ? upsertProfile(decorated, withPhoto(session.profile))
           : decorated,
       );
-      setStatus("Live profile database connected");
+      setStatus("Profiles curated for your preferences");
       if (loggedInProfileIdRef.current) {
         fetchMatches(loggedInProfileIdRef.current);
       }
@@ -728,7 +729,7 @@ function App() {
       const demoProfile = demoLogin(credentials);
       if (!demoProfile) {
         setAuthError(
-          "Login failed. Try a registered account, or use an MVP test account: ananya@example.com / Password@123",
+          "Login failed. Please check your email and password, or create an account.",
         );
       } else {
         await enterSession(demoProfile);
@@ -831,7 +832,7 @@ if (selectedImage) {
           profile: withPhoto(match.profile),
         })),
       );
-      setStatus("Your match list is ranked from the backend report engine");
+      setStatus("Ranked by compatibility, city and long-term goals");
     } catch {
       setMatches(buildFallbackMatches(profiles, profileId));
       setStatus(
@@ -1445,7 +1446,7 @@ function LoginScreen({ onLogin, onSignup, status, error, isLoading }) {
 
       <section className="login-panel">
         <div className="login-panel-header">
-          <p className="eyebrow">SoulSync AI private beta</p>
+          <p className="eyebrow">SoulSync AI</p>
           <h1>
             {mode === "login"
               ? "Enter your private match room."
@@ -1479,7 +1480,7 @@ function LoginScreen({ onLogin, onSignup, status, error, isLoading }) {
         <div className="private-access">
           <div className="private-access-heading">
             <span>Private access</span>
-            <small>Secure MVP login</small>
+            <small>Secure login</small>
           </div>
 
           <div className="auth-tabs">
@@ -1526,9 +1527,7 @@ function LoginScreen({ onLogin, onSignup, status, error, isLoading }) {
                   ? "Opening your match room..."
                   : "Open my private match room"}
               </button>
-              <small className="form-hint">
-                MVP test account: ananya@example.com / Password@123
-              </small>
+              <small className="form-hint">Your details stay private until you choose to share them.</small>
             </form>
           ) : (
             <form
@@ -1992,24 +1991,9 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
         </div>
       </section>
 
-      <div className="cinema-marquee" aria-hidden="true">
-        <div className="cinema-marquee-track">
-          {[0, 1].map((copy) => (
-            <span key={copy}>
-              12 compatibility signals&nbsp;&nbsp;✦&nbsp;&nbsp;AI private advisor&nbsp;&nbsp;✦&nbsp;&nbsp;1:1 profile comparison&nbsp;&nbsp;✦&nbsp;&nbsp;Meet with clarity, before families meet&nbsp;&nbsp;✦&nbsp;&nbsp;
-            </span>
-          ))}
-        </div>
-      </div>
 
       <section className="feat-dashboard-tools" id="dashboard-tools">
-        <NotificationCenter requests={requests} conversations={conversations} currentProfileId={profile.id} onOpenRequests={onOpenRequests} apiBase={API_BASE_URL} />
         <AdvancedFilters key={sourceProfiles.length} profiles={sourceProfiles} onFiltered={(list) => setFilteredIds(list.map((x) => x.id))} />
-        <RecentlyViewed profiles={allProfiles} onOpenProfile={onOpenProfile} />
-        <WhoViewedMe profileId={profile.id} apiBase={API_BASE_URL} profiles={allProfiles} onOpenProfile={onOpenProfile} />
-        <PrivacyControls profile={profile} />
-        <BiodataGenerator profile={profile} />
-        <AnalyticsPanel />
       </section>
       <section className="match-section" id="matches">
         <div className="section-heading">
@@ -2038,7 +2022,25 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
           ))}
         </div>
       </section>
+      <section className="feat-dashboard-tools">
+        <RecentlyViewed profiles={allProfiles} onOpenProfile={onOpenProfile} />
+        <WhoViewedMe profileId={profile.id} apiBase={API_BASE_URL} profiles={allProfiles} onOpenProfile={onOpenProfile} />
+        <PrivacyControls profile={profile} />
+        <BiodataGenerator profile={profile} />
+      </section>
+      <SiteFooter />
     </>
+  );
+}
+
+function SiteFooter() {
+  return (
+    <footer className="site-footer">
+      <strong>SoulSync AI</strong>
+      <span>Meet with clarity, before families meet.</span>
+      <span>Privacy · Safety · Contact</span>
+      <span>© {new Date().getFullYear()} SoulSync AI</span>
+    </footer>
   );
 }
 
@@ -2052,7 +2054,6 @@ function MatchCard({ match, onOpenProfile, onReport, request, conversation, onPa
         onClick={() => onOpenProfile(profile.id)}
       >
         <img src={profile.photo} alt={`${profile.fullName} profile`} loading="lazy" />
-        <span className="image-chip">{profile.city}</span>
         <span className="score-chip">{match.overallScore}% match</span>
         <span className="match-overlay">
           <span className="match-overlay-name">{profile.fullName}, {profile.age}</span>
@@ -2077,10 +2078,9 @@ function MatchCard({ match, onOpenProfile, onReport, request, conversation, onPa
           <div>
             <h3>{profile.fullName}</h3>
             <p>
-              {profile.age} / {profile.profession} / {profile.city}
+              {profile.age} · {profile.profession} · {profile.city}
             </p>
           </div>
-          <b className="score-pill">{match.overallScore}%</b>
         </div>
         <VerificationBadges profile={profile} compact />
         <ManagedByTag profile={profile} />
@@ -2477,7 +2477,7 @@ function InterestRequestItem({
       <div>
         <h4>{profile.fullName}</h4>
         <p>
-          {profile.age} / {profile.profession} / {profile.city}
+          {profile.age} · {profile.profession} · {profile.city}
         </p>
         <span className={`request-status ${request.status.toLowerCase()}`}>
           {request.status}

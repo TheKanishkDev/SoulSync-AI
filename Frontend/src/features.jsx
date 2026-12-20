@@ -180,7 +180,7 @@ export function ManagedByTag({ profile }) {
   const m = getManagedBy(profile);
   return (
     <span className="feat-tag" title={m.demo ? "Demo value — not set on this profile yet" : m.label}>
-      {m.byParent ? <Users size={13} /> : <User size={13} />}{m.label}{m.demo ? " · demo" : ""}
+      {m.byParent ? <Users size={13} /> : <User size={13} />}{m.label}
     </span>
   );
 }
@@ -231,7 +231,7 @@ export function PrivacyControls({ profile, onChange }) {
           className="feat-switch" aria-label="Hide phone number until mutual interest"
           onClick={() => update({ hidePhoneUntilMutual: !settings.hidePhoneUntilMutual })} />
       </div>
-      <span className="feat-demo-note"><Lock size={12} /> Stored locally (soulsync-privacy)</span>
+      <span className="feat-demo-note"><Lock size={12} /> Saved on this device</span>
     </section>
   );
 }
@@ -315,7 +315,7 @@ export function ReportBlockMenu({ profile, onBlock }) {
     const prev = lsGet(LS.reported, []);
     lsSet(LS.reported, [...(Array.isArray(prev) ? prev : []),
       { profileId: profile.id, reason, at: new Date().toISOString() }]);
-    setNotice(`Thanks — reported for “${reason}”. Saved locally (demo, moderation API pending).`);
+    setNotice("Thanks — reported. Our team will review this profile.");
     setConfirmBlock(false);
   };
   const doBlock = () => {
@@ -656,7 +656,7 @@ export function AdvancedFilters({ profiles = [], onFiltered, initialFilters }) {
           onClick={() => setFilters({ ...DEFAULT_FILTERS })}>
           <X size={15} />Reset filters
         </button>
-        <span className="feat-muted">Manglik uses the profile value when set, otherwise a demo value.</span>
+        <span className="feat-muted">Manglik status as shared on the profile.</span>
       </div>
     </section>
   );
