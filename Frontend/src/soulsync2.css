@@ -2452,3 +2452,70 @@ html[data-theme="light"] .grand-backdrop.ss2-liked-backdrop.ss2-genie-backdrop{
   position:relative;z-index:0;display:block;
   filter:brightness(1.07) saturate(1.05)!important}
 .ss2-detail-page .detail-photo-caption{z-index:2}
+
+/* ===== All-modals perf pass (sir: My Profile top-right se bahut lag karke
+   khul raha hai — AI / Requests / Chat bhi same recipe, ek hi baar) =====
+   Root causes, same family as the genie lag:
+   - grand-pop animated filter:blur(6px) + perspective/rotateX for .7s
+     (AI/Chat/Requests) and .45s (My Profile) — paint every frame.
+   - 0 70px 160px + 90px glow shadows repainting while travelling.
+   - backdrop blur(16px) saturate layers in cinematic.css (some already
+     overridden, re-asserted none here for every backdrop).
+   Fix: plain dim backdrop (opacity-only fade), transform+opacity-only
+   entrance (.32s, translate3d + scale .985), lighter static shadow,
+   containment, content-visibility on long modal lists/forms, and no
+   transform/shadow/filter transitions inside modals. */
+.grand-backdrop,.modal-overlay{
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  animation:ss2BackdropIn .25s ease both!important}
+@keyframes ss2BackdropIn{from{opacity:0}to{opacity:1}}
+.grand-backdrop>.assistant-popover,.grand-backdrop>.person-chat-popover,
+.grand-backdrop>.request-center,.edit-profile-modal,.profile-modal,
+.report-panel{
+  box-shadow:0 18px 44px rgba(0,0,0,.38)!important;
+  backface-visibility:hidden;contain:layout style;
+  animation:ss2ModalIn .32s cubic-bezier(.25,.8,.3,1) backwards!important}
+@keyframes ss2ModalIn{
+  from{opacity:0;transform:translate3d(0,18px,0) scale(.985)}
+  to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+html[data-theme="light"] .grand-backdrop>.assistant-popover,
+html[data-theme="light"] .grand-backdrop>.person-chat-popover,
+html[data-theme="light"] .grand-backdrop>.request-center,
+html[data-theme="light"] .edit-profile-modal,
+html[data-theme="light"] .profile-modal,
+html[data-theme="light"] .report-panel{
+  box-shadow:0 18px 44px rgba(83,58,40,.22)!important}
+/* small panels: profile dropdown (top-right), notifications, menus, toast */
+.profile-dropdown,.feat-menu,.feat-panel,.feat-toast{
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  box-shadow:0 14px 36px rgba(0,0,0,.34)!important;
+  backface-visibility:hidden;contain:layout style;
+  animation:ss2PanelIn .22s cubic-bezier(.25,.8,.3,1) backwards!important}
+@keyframes ss2PanelIn{
+  from{opacity:0;transform:translate3d(0,8px,0) scale(.99)}
+  to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+/* long modal content paints lazily, off-screen parts skipped */
+.request-center-section,.edit-profile-modal .grid-2,
+.edit-profile-modal .input-group,.report-panel .report-list>*{
+  content-visibility:auto;contain-intrinsic-size:auto 12rem}
+.chat-window,.person-chat-window{contain:layout}
+/* no paint-heavy transitions inside any modal */
+.assistant-popover *,.person-chat-popover *,.request-center *,
+.edit-profile-modal *,.profile-modal *,.report-panel *,
+.profile-dropdown *,.feat-menu *,.feat-panel *{
+  transition-property:background-color,border-color,color,opacity!important;
+  transition-duration:.18s!important}
+@media(prefers-reduced-motion:reduce){
+  .grand-backdrop,.modal-overlay,.grand-backdrop>.assistant-popover,
+  .grand-backdrop>.person-chat-popover,.grand-backdrop>.request-center,
+  .edit-profile-modal,.profile-modal,.report-panel,.profile-dropdown,
+  .feat-menu,.feat-panel,.feat-toast{animation:none!important}
+}
+/* push / install prompts: same no-blur, transform-only recipe */
+.soulsync-push-prompt,.soulsync-push-toast,.soulsync-install-prompt{
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  box-shadow:0 14px 36px rgba(0,0,0,.34)!important;
+  animation:ss2PanelIn .28s cubic-bezier(.25,.8,.3,1) backwards!important}
+@media(prefers-reduced-motion:reduce){
+  .soulsync-push-prompt,.soulsync-push-toast,.soulsync-install-prompt{
+    animation:none!important}}
