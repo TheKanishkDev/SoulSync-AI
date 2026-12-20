@@ -20,9 +20,10 @@ const LS = {
   privacy: "soulsync-privacy",
   blocked: "soulsync-blocked",
   reported: "soulsync-reported",
-  shortlist: "soulsync-shortlist", // legacy, migrated into liked
+  shortlist: "soulsync-shortlist", // legacy only — deleted by the swipe reset, never migrated
   liked: "soulsync-liked",
   passed: "soulsync-passed",
+  swipeReset: "soulsync-swipe-reset-v2", // one-time reset: LIKE/PASS start truly empty
 };
 
 function lsGet(key, fallback) {
@@ -304,8 +305,10 @@ export function ReportBlockMenu({ profile, onBlock }) {
 
 /* ---------------- liked profiles ----------------
    Right swipe / heart = Liked. Persisted per logged-in user in
-   localStorage: soulsync-liked:<ownerId>. The old global Saved/shortlist
-   list is migrated once into the current user's Liked list. */
+   localStorage: soulsync-liked:<ownerId>. ONLY profiles the user
+   explicitly swiped/liked ever land here — no fallback to matches,
+   and the old global Saved/shortlist list is NOT migrated in (that
+   legacy migration could pre-fill LIKE with profiles never swiped). */
 
 export function currentOwnerId() {
   try {
@@ -314,23 +317,34 @@ export function currentOwnerId() {
   } catch { return null; }
 }
 const likedKey = (ownerId) => `${LS.liked}:${ownerId ?? currentOwnerId() ?? "guest"}`;
+const passedKey = (ownerId) => `${LS.passed}:${ownerId ?? currentOwnerId() ?? "guest"}`;
 const dedupeIds = (list) => list.filter((id, i) => list.findIndex((x) => sameId(x, id)) === i);
 
-export function getLikedIds(ownerId) {
-  const key = likedKey(ownerId);
-  let raw = null;
-  try { raw = window.localStorage.getItem(key); } catch { /* noop */ }
-  if (raw == null) {
-    const legacy = idList(LS.shortlist);
-    if (legacy.length) {
-      const migrated = dedupeIds(legacy);
-      lsSet(key, migrated);
-      try { window.localStorage.removeItem(LS.shortlist); } catch { /* noop */ }
-      return migrated;
+/* One-time reset (sir: LIKE/PASS must start truly empty, then fill
+   only on swipe). First read on a browser without the v2 flag wipes
+   every stored liked/passed list (all owners + guest + legacy
+   shortlist, so no stale key can resurrect pre-filled profiles),
+   sets the flag, and from then on lists only grow by explicit
+   swipe/like/pass actions. Runs before any get/add, so a first
+   swipe after the reset is kept, never wiped. */
+function ensureSwipeReset() {
+  try {
+    if (window.localStorage.getItem(LS.swipeReset)) return;
+    const stale = [];
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i);
+      if (key && (key === LS.shortlist || key.startsWith(`${LS.liked}:`) || key.startsWith(`${LS.passed}:`)
+        || key === LS.liked || key === LS.passed)) stale.push(key);
     }
-    return [];
-  }
-  return dedupeIds(idList(key));
+    stale.forEach((key) => window.localStorage.removeItem(key));
+    window.localStorage.setItem(LS.swipeReset, "1");
+    emit("soulsync-liked-change"); emit("soulsync-passed-change");
+  } catch { /* private mode: lists simply read empty */ }
+}
+
+export function getLikedIds(ownerId) {
+  ensureSwipeReset();
+  return dedupeIds(idList(likedKey(ownerId)));
 }
 export const isLiked = (id, ownerId) => getLikedIds(ownerId).some((x) => sameId(x, id));
 function setLikedIds(ids, ownerId) {
@@ -379,9 +393,8 @@ export function useLiked(ownerId) {
    A profile lives in Liked OR Passed, never both (addLiked/addPassed
    remove it from the other list). */
 
-const passedKey = (ownerId) => `${LS.passed}:${ownerId ?? currentOwnerId() ?? "guest"}`;
-
 export function getPassedIds(ownerId) {
+  ensureSwipeReset();
   return dedupeIds(idList(passedKey(ownerId)));
 }
 export const isPassed = (id, ownerId) => getPassedIds(ownerId).some((x) => sameId(x, id));
