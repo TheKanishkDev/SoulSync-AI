@@ -19,6 +19,9 @@ import {
   SlidersHorizontal,
   X,
   Check,
+  RotateCcw,
+  LayoutGrid,
+  Layers,
 } from "lucide-react";
 import { createRoot } from "react-dom/client";
 import "./app.css";
@@ -2157,13 +2160,24 @@ function TopNav({
 function Dashboard({ profile, matches, allProfiles = [], requests = [], conversations = [], onOpenRequests, status, onOpenProfile, onReport, onLogout, view = "matches", onSendInterest, onOpenConversation }) {
   const [filteredIds, setFilteredIds] = useState(null);
   const [passedIds, setPassedIds] = useState([]);
+  const [likedIds, setLikedIds] = useState([]);
+  const [deckHistory, setDeckHistory] = useState([]);
+  const [discoverMode, setDiscoverMode] = useState("deck");
   const { shortlistIds } = useShortlist();
   const blockedIds = getBlockedIds();
   const sourceProfiles = matches.map((m) => m.profile);
-  const displayMatches = matches.filter((m) => !blockedIds.some((id) => Number(id) === Number(m.profile.id))
-    && !passedIds.some((id) => Number(id) === Number(m.profile.id))
+  const baseMatches = matches.filter((m) => !blockedIds.some((id) => Number(id) === Number(m.profile.id))
     && (view !== "shortlist" || shortlistIds.some((id) => Number(id) === Number(m.profile.id)))
     && (!filteredIds || filteredIds.some((id) => Number(id) === Number(m.profile.id))));
+  const displayMatches = baseMatches.filter((m) => !passedIds.some((id) => Number(id) === Number(m.profile.id)));
+  const deckMatches = displayMatches.filter((m) => !likedIds.some((id) => Number(id) === Number(m.profile.id)));
+  const passProfile = (id) => { setPassedIds((ids) => [...ids, id]); setDeckHistory((h) => [...h, { id, action: "pass" }]); };
+  const likeProfile = (id) => { onSendInterest?.(id); setLikedIds((ids) => [...ids, id]); setDeckHistory((h) => [...h, { id, action: "like" }]); };
+  const undoDeck = () => { const last = deckHistory[deckHistory.length - 1]; if (!last) return;
+    setDeckHistory((h) => h.slice(0, -1));
+    if (last.action === "pass") setPassedIds((ids) => ids.filter((id) => Number(id) !== Number(last.id)));
+    else setLikedIds((ids) => ids.filter((id) => Number(id) !== Number(last.id))); };
+  const restartDeck = () => { setPassedIds([]); setLikedIds([]); setDeckHistory([]); };
   const bestScore = matches[0]?.overallScore ?? 0;
   const bestMatch = displayMatches[0] || matches[0] || null;
   const worthExploring =
@@ -2275,11 +2289,20 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
         <AdvancedFilters key={sourceProfiles.length} profiles={sourceProfiles} onFiltered={(list) => setFilteredIds(list.map((x) => x.id))} />
       </section>
       <section className="match-section" id="matches">
-        <div className="section-heading">
-          <p className="eyebrow">{view === "shortlist" ? "Saved profiles" : "Discover"}</p>
-          <h3>
-            {view === "shortlist" ? "Profiles you saved for a closer look." : "People who might actually get you."}
-          </h3>
+        <div className="section-heading ss2-discover-heading">
+          <div>
+            <p className="eyebrow">{view === "shortlist" ? "Saved profiles" : "Discover"}</p>
+            <h3>
+              {view === "shortlist" ? "Profiles you saved for a closer look." : "People who might actually get you."}
+            </h3>
+            {view !== "shortlist" && discoverMode === "deck" && <p className="ss2-deck-hint">Swipe right to connect, left to pass — or use ← → keys.</p>}
+          </div>
+          {view !== "shortlist" && (
+            <div className="ss2-mode-toggle" role="tablist" aria-label="Discover view">
+              <button type="button" role="tab" aria-selected={discoverMode === "deck"} className={discoverMode === "deck" ? "on" : ""} onClick={() => setDiscoverMode("deck")}><Layers size={15} /> Deck</button>
+              <button type="button" role="tab" aria-selected={discoverMode === "grid"} className={discoverMode === "grid" ? "on" : ""} onClick={() => setDiscoverMode("grid")}><LayoutGrid size={15} /> Grid</button>
+            </div>
+          )}
         </div>
         {status && status.toLowerCase().includes("getting your world ready") && displayMatches.length === 0 ? (
           <>
@@ -2287,25 +2310,33 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
             <SkeletonCards count={6} />
           </>
         ) : displayMatches.length === 0 ? <EmptyState title={view === "shortlist" ? "No one saved yet" : "No one new to discover yet"} message={view === "shortlist" ? "Tap Save on any profile and they will wait for you here." : "SoulSync is still looking. Try widening your filters — your person may be one adjustment away."} /> : null}
-        {passedIds.length > 0 && displayMatches.length === 0 && (
-          <button type="button" className="secondary-button pass-reset" onClick={() => setPassedIds([])}>Show passed profiles again</button>
+        {view !== "shortlist" && discoverMode === "deck" ? (
+          <SwipeDeck matches={deckMatches} total={baseMatches.length} me={profile} requests={requests} conversations={conversations}
+            onOpenProfile={onOpenProfile} onReport={onReport} onPass={passProfile} onLike={likeProfile}
+            onOpenConversation={onOpenConversation} canUndo={deckHistory.length > 0} onUndo={undoDeck} onRestart={restartDeck} />
+        ) : (
+          <>
+            {passedIds.length > 0 && displayMatches.length === 0 && (
+              <button type="button" className="secondary-button pass-reset" onClick={restartDeck}>Show passed profiles again</button>
+            )}
+            <div className="match-grid">
+              {displayMatches.map((match) => (
+                <MatchCard
+                  match={match}
+                  me={profile}
+                  key={match.profile.id}
+                  onOpenProfile={onOpenProfile}
+                  onReport={onReport}
+                  request={requestBetween(requests, profile.id, match.profile.id)}
+                  conversation={conversationBetween(conversations, profile.id, match.profile.id)}
+                  onPass={() => passProfile(match.profile.id)}
+                  onSendInterest={() => onSendInterest?.(match.profile.id)}
+                  onOpenConversation={onOpenConversation}
+                />
+              ))}
+            </div>
+          </>
         )}
-        <div className="match-grid">
-          {displayMatches.map((match) => (
-            <MatchCard
-              match={match}
-              me={profile}
-              key={match.profile.id}
-              onOpenProfile={onOpenProfile}
-              onReport={onReport}
-              request={requestBetween(requests, profile.id, match.profile.id)}
-              conversation={conversationBetween(conversations, profile.id, match.profile.id)}
-              onPass={() => setPassedIds((ids) => [...ids, match.profile.id])}
-              onSendInterest={() => onSendInterest?.(match.profile.id)}
-              onOpenConversation={onOpenConversation}
-            />
-          ))}
-        </div>
       </section>
       <section className="feat-dashboard-tools">
         <RecentlyViewed profiles={allProfiles} onOpenProfile={onOpenProfile} />
@@ -2326,6 +2357,115 @@ function SiteFooter() {
       <span>Privacy · Safety · Contact</span>
       <span>© {new Date().getFullYear()} SoulSync AI</span>
     </footer>
+  );
+}
+
+function SwipeDeck({ matches, total, me, requests, conversations, onOpenProfile, onReport, onPass, onLike, onOpenConversation, canUndo, onUndo, onRestart }) {
+  const [drag, setDrag] = useState({ x: 0, y: 0, active: false, flying: 0 });
+  const startRef = useRef(null);
+  const top = matches[0] || null;
+  const next = matches[1] || null;
+  const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+  const fly = (dir) => {
+    if (!top || drag.flying) return;
+    const id = top.profile.id;
+    const request = requestBetween(requests, me.id, id);
+    const conversation = conversationBetween(conversations, me.id, id);
+    if (reduced) { dir > 0 ? (conversation ? onOpenConversation?.(conversation) : request?.status === "PENDING" ? onPass(id) : onLike(id)) : onPass(id); return; }
+    setDrag({ x: dir * (window.innerWidth * 0.7 + 240), y: drag.y - 30, active: false, flying: dir });
+    window.setTimeout(() => {
+      setDrag({ x: 0, y: 0, active: false, flying: 0 });
+      if (dir > 0) { if (conversation) onOpenConversation?.(conversation); else if (request?.status === "PENDING") onPass(id); else onLike(id); }
+      else onPass(id);
+    }, 300);
+  };
+  const flyRef = useRef(fly); flyRef.current = fly;
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      const t = e.target;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      if (document.querySelector(".modal-backdrop, [role='dialog']")) return;
+      const el = document.getElementById("matches");
+      if (el) { const r = el.getBoundingClientRect(); if (r.bottom < 0 || r.top > window.innerHeight) return; }
+      e.preventDefault(); flyRef.current(e.key === "ArrowRight" ? 1 : -1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  if (!top) {
+    return (
+      <div className="ss2-deck-end">
+        <span className="ss2-deck-end-icon"><Sparkles size={30} /></span>
+        <h4>{total === 0 ? "Your next meaningful connection hasn't appeared yet." : "You've seen everyone for now."}</h4>
+        <p>{total === 0 ? "Try widening your filters — your person may be one adjustment away." : "SoulSync will keep looking. Meanwhile, revisit the deck or explore your saved profiles."}</p>
+        <div className="ss2-deck-end-actions">
+          {canUndo && <button type="button" className="secondary-button" onClick={onUndo}><RotateCcw size={15} /> Undo last</button>}
+          {total > 0 && <button type="button" className="primary-button" onClick={onRestart}>Restart deck</button>}
+        </div>
+      </div>
+    );
+  }
+  const profile = top.profile;
+  const shared = sharedSignals(me, profile);
+  const request = requestBetween(requests, me.id, profile.id);
+  const conversation = conversationBetween(conversations, me.id, profile.id);
+  const rot = Math.max(-14, Math.min(14, drag.x / 14));
+  const likeOpacity = Math.max(0, Math.min(1, drag.x / 90));
+  const passOpacity = Math.max(0, Math.min(1, -drag.x / 90));
+
+  const onPointerDown = (e) => { if (drag.flying) return; startRef.current = { x: e.clientX, y: e.clientY, t: Date.now() }; e.currentTarget.setPointerCapture?.(e.pointerId); setDrag((d) => ({ ...d, active: true })); };
+  const onPointerMove = (e) => { if (!startRef.current || drag.flying) return; setDrag({ x: e.clientX - startRef.current.x, y: (e.clientY - startRef.current.y) * 0.35, active: true, flying: 0 }); };
+  const onPointerUp = () => { if (!startRef.current) return; const dx = drag.x; const dt = Math.max(1, Date.now() - startRef.current.t); const velocity = dx / dt; startRef.current = null;
+    if (dx > 105 || velocity > 0.65) fly(1); else if (dx < -105 || velocity < -0.65) fly(-1); else setDrag({ x: 0, y: 0, active: false, flying: 0 }); };
+
+  const renderCard = (match, isTop) => {
+    const p = match.profile; const sh = sharedSignals(me, p);
+    return (
+      <article className={isTop ? "ss2-deck-card top" : "ss2-deck-card peek"} aria-hidden={!isTop}
+        style={isTop ? { transform: `translate(${drag.x}px, ${drag.y}px) rotate(${rot}deg)`, transition: drag.active ? "none" : "transform .38s cubic-bezier(.2,.9,.25,1.15)" } : undefined}
+        {...(isTop ? { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp } : {})}>
+        <div className="ss2-deck-photo">
+          <img src={p.photo} alt={`${p.fullName} profile`} draggable="false" />
+          <span className="ss2-deck-shade" aria-hidden="true" />
+          <span className="score-chip">{match.overallScore}% compatible</span>
+          {isTop && <><span className="ss2-stamp like" style={{ opacity: likeOpacity }}>CONNECT</span><span className="ss2-stamp pass" style={{ opacity: passOpacity }}>PASS</span></>}
+          <span className="ss2-deck-name">{p.fullName}, {p.age}<small>{p.profession} · {p.city}</small></span>
+        </div>
+        <div className="ss2-deck-body">
+          <VerificationBadges profile={p} compact /><ManagedByTag profile={p} />
+          {sh.chips.length > 0 && <div className="ss2-card-chips">{sh.chips.slice(0, 4).map((chip) => <span key={chip.label} className={chip.kind === "values" ? "ss2-card-chip ss2-card-chip--values" : "ss2-card-chip"}>{chip.label}</span>)}</div>}
+          <div className="ss2-card-insight"><InsightLabel /><p>{matchInsight(me, p, match)}</p></div>
+          {p.about && <p className="ss2-deck-about">{p.about}</p>}
+        </div>
+      </article>
+    );
+  };
+
+  return (
+    <div className="ss2-deck-wrap">
+      <p className="ss2-deck-count" aria-live="polite">{matches.length} of {total} to discover</p>
+      <div className="ss2-deck">
+        {next && renderCard(next, false)}
+        {renderCard(top, true)}
+      </div>
+      <div className="ss2-deck-actions">
+        <button type="button" className="ss2-deck-btn pass" onClick={() => fly(-1)} aria-label={`Pass on ${profile.fullName}`}><X size={26} /><span>Pass</span></button>
+        <span className="ss2-deck-save"><ShortlistButton profileId={profile.id} label={false} /><span>Save</span></span>
+        <button type="button" className="ss2-deck-btn small" onClick={() => onOpenProfile(profile.id)} aria-label={`Explore ${profile.fullName}`}><Compass size={20} /><span>Explore</span></button>
+        <button type="button" className="ss2-deck-btn small" onClick={() => onReport(profile.id)} aria-label={`Ask AI about ${profile.fullName}`}><Sparkles size={20} /><span>AI</span></button>
+        {conversation ? (
+          <button type="button" className="ss2-deck-btn connect" onClick={() => onOpenConversation?.(conversation)} aria-label={`Chat with ${profile.fullName}`}><MessageCircle size={26} /><span>Chat</span></button>
+        ) : request?.status === "PENDING" ? (
+          <button type="button" className="ss2-deck-btn connect sent" onClick={() => fly(1)} aria-label="Interest sent, next profile"><Check size={26} /><span>Sent</span></button>
+        ) : (
+          <button type="button" className="ss2-deck-btn connect" onClick={() => fly(1)} aria-label={`Connect with ${profile.fullName}`}><Heart size={26} /><span>Connect</span></button>
+        )}
+      </div>
+      {canUndo && <button type="button" className="ss2-deck-undo" onClick={onUndo}><RotateCcw size={14} /> Undo last swipe</button>}
+    </div>
   );
 }
 
