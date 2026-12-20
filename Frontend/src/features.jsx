@@ -22,6 +22,7 @@ const LS = {
   reported: "soulsync-reported",
   shortlist: "soulsync-shortlist", // legacy, migrated into liked
   liked: "soulsync-liked",
+  passed: "soulsync-passed",
 };
 
 function lsGet(key, fallback) {
@@ -340,6 +341,7 @@ function setLikedIds(ids, ownerId) {
 }
 export function addLiked(id, ownerId) {
   if (id == null || id === "") return getLikedIds(ownerId);
+  removePassed(id, ownerId); // liked and passed are mutually exclusive
   const current = getLikedIds(ownerId);
   return current.some((x) => sameId(x, id)) ? current : setLikedIds([id, ...current], ownerId);
 }
@@ -368,6 +370,60 @@ export function useLiked(ownerId) {
     addLiked: useCallback((id) => setLikedIdsState(addLiked(id, owner)), [owner]),
     removeLiked: useCallback((id) => setLikedIdsState(removeLiked(id, owner)), [owner]),
     clearLiked: useCallback(() => setLikedIdsState(setLikedIds([], owner)), [owner]),
+  };
+}
+
+/* ---------------- passed profiles ----------------
+   Left swipe / pass = Passed. Persisted per logged-in user exactly like
+   Liked: localStorage soulsync-passed:<ownerId>, newest first, deduped.
+   A profile lives in Liked OR Passed, never both (addLiked/addPassed
+   remove it from the other list). */
+
+const passedKey = (ownerId) => `${LS.passed}:${ownerId ?? currentOwnerId() ?? "guest"}`;
+
+export function getPassedIds(ownerId) {
+  return dedupeIds(idList(passedKey(ownerId)));
+}
+export const isPassed = (id, ownerId) => getPassedIds(ownerId).some((x) => sameId(x, id));
+function setPassedIds(ids, ownerId) {
+  const next = dedupeIds(ids.filter((x) => x != null && x !== ""));
+  lsSet(passedKey(ownerId), next);
+  emit("soulsync-passed-change");
+  return next;
+}
+export function addPassed(id, ownerId) {
+  if (id == null || id === "") return getPassedIds(ownerId);
+  removeLiked(id, ownerId); // mutually exclusive with Liked
+  const current = getPassedIds(ownerId);
+  return current.some((x) => sameId(x, id)) ? current : setPassedIds([id, ...current], ownerId);
+}
+export function removePassed(id, ownerId) {
+  const current = getPassedIds(ownerId);
+  return current.some((x) => sameId(x, id))
+    ? setPassedIds(current.filter((x) => !sameId(x, id)), ownerId)
+    : current;
+}
+export function clearPassed(ownerId) {
+  return setPassedIds([], ownerId);
+}
+
+/** Returns { passedIds, ids, isPassed(id), addPassed(id), removePassed(id), clearPassed() } */
+export function usePassed(ownerId) {
+  const owner = ownerId ?? currentOwnerId();
+  const [passedIds, setPassedIdsState] = useState(() => getPassedIds(owner));
+  useEffect(() => {
+    const sync = () => setPassedIdsState(getPassedIds(owner));
+    sync();
+    window.addEventListener("soulsync-passed-change", sync);
+    window.addEventListener("storage", sync);
+    return () => { window.removeEventListener("soulsync-passed-change", sync); window.removeEventListener("storage", sync); };
+  }, [owner]);
+  return {
+    passedIds, ids: passedIds,
+    isPassed: useCallback((id) => passedIds.some((x) => sameId(x, id)), [passedIds]),
+    addPassed: useCallback((id) => setPassedIdsState(addPassed(id, owner)), [owner]),
+    removePassed: useCallback((id) => setPassedIdsState(removePassed(id, owner)), [owner]),
+    clearPassed: useCallback(() => setPassedIdsState(clearPassed(owner)), [owner]),
   };
 }
 

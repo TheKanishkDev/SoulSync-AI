@@ -32,7 +32,7 @@ import { createPortal } from "react-dom";
 import "./app.css";
 import "./cinematic.css";
 import EditProfileModal from "./EditProfileModal";
-import { PrivacyControls, ReportBlockMenu, getBlockedIds, LikeButton, WhoViewedMe, AdvancedFilters, NotificationCenter, useLiked, addLiked, removeLiked, isLiked, CompatibilityReportDownload, BiodataGenerator, KundliMatch } from "./features";
+import { PrivacyControls, ReportBlockMenu, getBlockedIds, LikeButton, WhoViewedMe, AdvancedFilters, NotificationCenter, useLiked, addLiked, removeLiked, isLiked, usePassed, addPassed, removePassed, clearPassed, CompatibilityReportDownload, BiodataGenerator, KundliMatch } from "./features";
 import { ErrorBoundary, SkeletonCards, EmptyState, trackEvent } from "./polish.jsx";
 import InstallPrompt from "./InstallPrompt";
 import { registerServiceWorker } from "./pwa";
@@ -518,6 +518,12 @@ function App() {
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(Boolean(restoredProfileId && initialRoute.modal === "my-profile"));
   const [mobileTab, setMobileTab] = useState("matches"); // phone app-shell tab: matches | discover (Liked is a popup)
   const [isLikedOpen, setIsLikedOpen] = useState(false);
+  const [isPassedOpen, setIsPassedOpen] = useState(false);
+  // Which deck side the Liked/Passed popup genies out of / folds back into:
+  // "left" (PASS panel) | "right" (LIKE panel) | "center" (nav/tab/Journey).
+  const [listPopupOrigin, setListPopupOrigin] = useState("center");
+  const openLiked = (origin = "center") => { setListPopupOrigin(origin); setIsPassedOpen(false); setIsLikedOpen(true); };
+  const openPassed = (origin = "left") => { setListPopupOrigin(origin); setIsLikedOpen(false); setIsPassedOpen(true); };
   const [selectedImage, setSelectedImage] = useState(null);
   const [toast, setToast] = useState(null);
   const [alignedName, setAlignedName] = useState(null); // SoulsAligned overlay
@@ -540,6 +546,7 @@ function App() {
     setPersonMessages([]);
     setIsProfileModalOpen(false);
     setIsLikedOpen(false);
+    setIsPassedOpen(false);
     setAiMessages([]);
   }
 
@@ -1248,7 +1255,7 @@ if (selectedImage) {
     );
   }
 
-  const anyModalOpen = isRequestCenterOpen || isProfileModalOpen || isAssistantOpen || isLikedOpen || Boolean(selectedConversation);
+  const anyModalOpen = isRequestCenterOpen || isProfileModalOpen || isAssistantOpen || isLikedOpen || isPassedOpen || Boolean(selectedConversation);
   return (
     <main className={`app-shell tab-${mobileTab}${selectedProfile ? " viewing-profile" : ""}${anyModalOpen ? " modal-open" : ""}`}>
       <CinematicIntro />
@@ -1269,7 +1276,7 @@ if (selectedImage) {
           setMobileTab("matches");
           window.scrollTo({ top: 0, behavior: "smooth" });
         }}
-        onLiked={() => setIsLikedOpen(true)}
+        onLiked={() => openLiked("center")}
         onDiscover={() => {
           setSelectedProfileId(null);
           setReport(null);
@@ -1371,7 +1378,8 @@ if (selectedImage) {
             createReport(matchId);
           }}
           view={mobileTab}
-          onGoLiked={() => setIsLikedOpen(true)}
+          onGoLiked={openLiked}
+          onGoPassed={openPassed}
           onEditProfile={() => setIsProfileModalOpen(true)}
           onSendInterest={sendInterest}
           onOpenConversation={openConversation}
@@ -1442,7 +1450,8 @@ if (selectedImage) {
 }}
       />
       {isLikedOpen && (
-        <LikedModal
+        <SwipeListModal
+          kind="liked" origin={listPopupOrigin}
           profile={loggedInProfile}
           matches={visibleMatches}
           allProfiles={profiles}
@@ -1455,13 +1464,28 @@ if (selectedImage) {
           onOpenConversation={(conversation) => { setIsLikedOpen(false); openConversation(conversation); }}
         />
       )}
+      {isPassedOpen && (
+        <SwipeListModal
+          kind="passed" origin={listPopupOrigin}
+          profile={loggedInProfile}
+          matches={visibleMatches}
+          allProfiles={profiles}
+          requests={interestRequests}
+          conversations={conversations}
+          onClose={() => setIsPassedOpen(false)}
+          onOpenProfile={(id) => { setIsPassedOpen(false); openProfile(id); }}
+          onReport={(matchId) => { setIsPassedOpen(false); setSelectedProfileId(Number(matchId)); createReport(matchId); }}
+          onSendInterest={sendInterest}
+          onOpenConversation={(conversation) => { setIsPassedOpen(false); openConversation(conversation); }}
+        />
+      )}
       <MobileTabBar
         profile={loggedInProfile}
         activeTab={isLikedOpen ? "liked" : isProfileModalOpen ? "profile" : isRequestCenterOpen || selectedConversation ? "chats" : mobileTab}
         pendingCount={pendingIncomingRequests.length}
         onMatches={() => { setMobileTab("matches"); setSelectedProfileId(null); setIsRequestCenterOpen(false); setIsProfileModalOpen(false); window.scrollTo({ top: 0, behavior: "smooth" }); }}
         onDiscover={() => { setMobileTab("discover"); setSelectedProfileId(null); setIsRequestCenterOpen(false); setIsProfileModalOpen(false); window.setTimeout(() => document.getElementById("matches")?.scrollIntoView({ behavior: "smooth" }), 60); }}
-        onLiked={() => setIsLikedOpen(true)}
+        onLiked={() => openLiked("center")}
         onChats={() => setIsRequestCenterOpen(true)}
         onProfile={() => setIsProfileModalOpen(true)}
       />
@@ -2382,44 +2406,83 @@ function JourneyPanel({ profile, matches, likedCount, pendingIncoming, conversat
 }
 
 
-/* Liked profiles — separate grand popup (sir: not the same screen).
-   Every Liked entry point (top nav, mobile tab bar, Journey quick action,
-   deck chip) opens this modal. Backdrop blur, close X, Escape, outside
-   click, scroll lock; phone = bottom sheet (CSS). */
-function LikedModal({ profile, matches, allProfiles = [], requests = [], conversations = [], onClose, onOpenProfile, onReport, onSendInterest, onOpenConversation }) {
+/* Liked / Passed profiles — separate grand popup (sir: not the same
+   screen), opened from the deck's LIKE (right) / PASS (left) side panels,
+   top nav, mobile tab bar and Journey quick action. Open/close is a
+   MacBook-style genie unfold/fold toward the clicked side panel
+   (origin: "left" | "right" | "center" — CSS in soulsync2.css).
+   Backdrop blur, close X, Escape, outside click, scroll lock;
+   phone = bottom sheet (CSS). */
+function SwipeListModal({ kind = "liked", origin = "center", profile, matches, allProfiles = [], requests = [], conversations = [], onClose, onOpenProfile, onReport, onSendInterest, onOpenConversation }) {
   useScrollLock(true); // background locked; only this popup scrolls
+  const isPassedList = kind === "passed";
   const { likedIds } = useLiked(profile.id);
+  const { passedIds } = usePassed(profile.id);
+  const listIds = isPassedList ? passedIds : likedIds;
   const blockedIds = getBlockedIds();
-  // ALL right-swiped profiles (like order), even outside matches/filters.
-  const likedMatches = likedIds.map((id) =>
+  // ALL swiped profiles (swipe order), even outside matches/filters.
+  const listMatches = listIds.map((id) =>
     matches.find((m) => Number(m.profile.id) === Number(id))
     || (() => { const p = allProfiles.find((x) => Number(x.id) === Number(id)); return p ? { profile: p, overallScore: 0, topReasons: [] } : null; })(),
   ).filter(Boolean).filter((m) => !blockedIds.some((id) => Number(id) === Number(m.profile.id)));
 
+  // Genie fold on close: play the closing animation, then unmount.
+  const [closing, setClosing] = useState(false);
+  const closeTimerRef = useRef(null);
+  const requestClose = () => {
+    if (closing) return;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) { onClose(); return; }
+    setClosing(true);
+    closeTimerRef.current = window.setTimeout(onClose, 460);
+  };
+  useEffect(() => () => window.clearTimeout(closeTimerRef.current), []);
   useEffect(() => {
-    const onKey = (e) => e.key === "Escape" && onClose();
+    const onKey = (e) => e.key === "Escape" && requestClose();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  });
+
+  const copy = isPassedList
+    ? {
+        eyebrow: "Passed profiles",
+        title: "Everyone you passed, in one place.",
+        count: `${listMatches.length} ${listMatches.length === 1 ? "person" : "people"} you passed`,
+        label: "Passed profiles",
+        closeLabel: "Close passed profiles",
+        emptyTitle: "No one passed yet",
+        emptyMessage: "Swipe left on someone and they will wait for you here, in case you change your mind.",
+      }
+    : {
+        eyebrow: "Liked profiles",
+        title: "Everyone you liked, in one place.",
+        count: `${listMatches.length} ${listMatches.length === 1 ? "person" : "people"} you liked`,
+        label: "Liked profiles",
+        closeLabel: "Close liked profiles",
+        emptyTitle: "No one liked yet",
+        emptyMessage: "Swipe right on someone you like, or tap the heart, and they will wait for you here.",
+      };
 
   return createPortal(
-    <div className="grand-backdrop ss2-liked-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <section className="ss2-liked-modal" role="dialog" aria-modal="true" aria-label="Liked profiles">
+    <div className={`grand-backdrop ss2-liked-backdrop ss2-genie-backdrop${closing ? " is-closing" : ""}`}
+      onMouseDown={(e) => e.target === e.currentTarget && requestClose()}>
+      <section className={`ss2-liked-modal ss2-genie ss2-genie--${origin}${closing ? " is-closing" : ""}`}
+        role="dialog" aria-modal="true" aria-label={copy.label}>
         <header className="ss2-liked-header">
           <div>
-            <p className="eyebrow">Liked profiles</p>
-            <h3>Everyone you liked, in one place.</h3>
-            <p className="ss2-liked-count">{likedMatches.length} {likedMatches.length === 1 ? "person" : "people"} you liked</p>
+            <p className="eyebrow">{copy.eyebrow}</p>
+            <h3>{copy.title}</h3>
+            <p className="ss2-liked-count">{copy.count}</p>
           </div>
-          <button type="button" className="ss2-liked-close" onClick={onClose} aria-label="Close liked profiles" autoFocus>
+          <button type="button" className="ss2-liked-close" onClick={requestClose} aria-label={copy.closeLabel} autoFocus>
             <X size={20} />
           </button>
         </header>
-        {likedMatches.length === 0 ? (
-          <EmptyState title="No one liked yet" message="Swipe right on someone you like, or tap the heart, and they will wait for you here." />
+        {listMatches.length === 0 ? (
+          <EmptyState title={copy.emptyTitle} message={copy.emptyMessage} />
         ) : (
           <div className="match-grid ss2-liked-grid">
-            {likedMatches.map((match) => (
+            {listMatches.map((match) => (
               <MatchCard
                 match={match}
                 me={profile}
@@ -2428,8 +2491,10 @@ function LikedModal({ profile, matches, allProfiles = [], requests = [], convers
                 onReport={onReport}
                 request={requestBetween(requests, profile.id, match.profile.id)}
                 conversation={conversationBetween(conversations, profile.id, match.profile.id)}
-                onPass={() => removeLiked(match.profile.id, profile.id)}
-                onSendInterest={() => onSendInterest?.(match.profile.id)}
+                onPass={() => (isPassedList
+                  ? removePassed(match.profile.id, profile.id) // bring them back to the deck
+                  : addPassed(match.profile.id, profile.id))} // move Liked -> Passed
+                onSendInterest={() => { addLiked(match.profile.id, profile.id); onSendInterest?.(match.profile.id); }}
                 onOpenConversation={onOpenConversation}
               />
             ))}
@@ -2441,9 +2506,12 @@ function LikedModal({ profile, matches, allProfiles = [], requests = [], convers
   );
 }
 
-function Dashboard({ profile, matches, allProfiles = [], requests = [], conversations = [], onOpenRequests, status, onOpenProfile, onReport, onLogout, view = "matches", onSendInterest, onOpenConversation, onGoLiked, onEditProfile }) {
+function Dashboard({ profile, matches, allProfiles = [], requests = [], conversations = [], onOpenRequests, status, onOpenProfile, onReport, onLogout, view = "matches", onSendInterest, onOpenConversation, onGoLiked, onGoPassed, onEditProfile }) {
   const [filteredIds, setFilteredIds] = useState(null);
-  const [passedIds, setPassedIds] = useState([]);
+  // Passed persists per user (soulsync-passed:<id>), exactly like Liked —
+  // left-swiped profiles stay out of the deck and collect in the Passed
+  // popup (deck PASS panel). Restart deck clears the Passed list.
+  const { passedIds } = usePassed(profile.id);
   const [swipedRightIds, setSwipedRightIds] = useState([]); // deck-session only; Liked list itself persists
   const [deckHistory, setDeckHistory] = useState([]);
   const [discoverMode, setDiscoverMode] = useState("deck");
@@ -2455,22 +2523,22 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
     && (!filteredIds || filteredIds.some((id) => Number(id) === Number(m.profile.id))));
   const displayMatches = baseMatches.filter((m) => !passedIds.some((id) => Number(id) === Number(m.profile.id)));
   const deckMatches = displayMatches.filter((m) => !swipedRightIds.some((id) => Number(id) === Number(m.profile.id)));
-  const passProfile = (id) => { // left swipe = pass, not liked
+  const passProfile = (id) => { // left swipe = pass -> Passed list, not liked
     const wasLiked = isLiked(id, profile.id);
-    if (wasLiked) removeLiked(id, profile.id);
-    setPassedIds((ids) => [...ids, id]); setDeckHistory((h) => [...h, { id, action: "pass", wasLiked }]);
+    addPassed(id, profile.id); // also removes from Liked (mutually exclusive)
+    setDeckHistory((h) => [...h, { id, action: "pass", wasLiked }]);
   };
   const likeProfile = (id, { sendInterest = true } = {}) => { // right swipe = like + connect
-    addLiked(id, profile.id);
+    addLiked(id, profile.id); // also removes from Passed (mutually exclusive)
     if (sendInterest) onSendInterest?.(id);
     setSwipedRightIds((ids) => (ids.some((x) => Number(x) === Number(id)) ? ids : [...ids, id]));
     setDeckHistory((h) => [...h, { id, action: "like" }]);
   };
   const undoDeck = () => { const last = deckHistory[deckHistory.length - 1]; if (!last) return;
     setDeckHistory((h) => h.slice(0, -1));
-    if (last.action === "pass") { setPassedIds((ids) => ids.filter((id) => Number(id) !== Number(last.id))); if (last.wasLiked) addLiked(last.id, profile.id); }
+    if (last.action === "pass") { removePassed(last.id, profile.id); if (last.wasLiked) addLiked(last.id, profile.id); }
     else { setSwipedRightIds((ids) => ids.filter((id) => Number(id) !== Number(last.id))); removeLiked(last.id, profile.id); } };
-  const restartDeck = () => { setPassedIds([]); setSwipedRightIds([]); setDeckHistory([]); }; // Liked list is kept
+  const restartDeck = () => { clearPassed(profile.id); setSwipedRightIds([]); setDeckHistory([]); }; // Liked list is kept; Passed clears so they return
   const bestScore = matches[0]?.overallScore ?? 0;
   const bestMatch = displayMatches[0] || matches[0] || null;
   const worthExploring =
@@ -2510,7 +2578,7 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
             pendingIncoming={requests.filter((r) => r.status === "PENDING" && Number(r.receiverProfile?.id) === Number(profile.id)).length}
             conversationCount={conversations.length}
             onOpenProfile={onOpenProfile} onOpenRequests={onOpenRequests}
-            onGoLiked={onGoLiked} onEditProfile={onEditProfile} />
+            onGoLiked={() => onGoLiked?.("center")} onEditProfile={onEditProfile} />
         </div>
         <div className="ss2-ticker" aria-hidden="true">
           <div className="ss2-ticker-track">
@@ -2546,7 +2614,8 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
         ) : displayMatches.length === 0 ? <EmptyState title="No one new to discover yet" message="SoulSync is still looking. Try widening your filters — your person may be one adjustment away." /> : null}
         {discoverMode === "deck" ? (
           <SwipeDeck matches={deckMatches} total={baseMatches.length} me={profile} requests={requests} conversations={conversations}
-            likedCount={likedIds.length} filtersActive={!!filteredIds} onGoLiked={onGoLiked}
+            likedCount={likedIds.length} passedCount={passedIds.length} filtersActive={!!filteredIds}
+            onGoLiked={() => onGoLiked?.("right")} onGoPassed={() => onGoPassed?.("left")}
             onOpenProfile={onOpenProfile} onReport={onReport} onPass={passProfile} onLike={likeProfile}
             onOpenConversation={onOpenConversation} canUndo={deckHistory.length > 0} onUndo={undoDeck} onRestart={restartDeck} />
         ) : (
@@ -2594,7 +2663,7 @@ function SiteFooter() {
   );
 }
 
-function SwipeDeck({ matches, total, me, requests, conversations, likedCount = 0, filtersActive = false, onGoLiked, onOpenProfile, onReport, onPass, onLike, onOpenConversation, canUndo, onUndo, onRestart }) {
+function SwipeDeck({ matches, total, me, requests, conversations, likedCount = 0, passedCount = 0, filtersActive = false, onGoLiked, onGoPassed, onOpenProfile, onReport, onPass, onLike, onOpenConversation, canUndo, onUndo, onRestart }) {
   // Drag lives in refs + direct DOM transform: React state here meant stale
   // dx on pointer-up and a re-render per mousemove, so real mouse drags
   // felt stuck / never crossed the threshold.
@@ -2679,6 +2748,8 @@ function SwipeDeck({ matches, total, me, requests, conversations, likedCount = 0
         <div className="ss2-deck-end-actions">
           {canUndo && <button type="button" className="secondary-button" onClick={onUndo}><RotateCcw size={15} /> Undo last</button>}
           {total > 0 && <button type="button" className="primary-button" onClick={onRestart}>Restart deck</button>}
+          {passedCount > 0 && <button type="button" className="secondary-button" onClick={() => onGoPassed?.()}><X size={15} /> View passed ({passedCount})</button>}
+          {likedCount > 0 && <button type="button" className="secondary-button" onClick={() => onGoLiked?.()}><Heart size={15} /> View liked ({likedCount})</button>}
         </div>
       </div>
     );
@@ -2781,13 +2852,23 @@ function SwipeDeck({ matches, total, me, requests, conversations, likedCount = 0
   return (
     <div className="ss2-deck-stage">
       <div className="ss2-deck-ambient" aria-hidden="true"><IntelligenceNetwork /></div>
-      <aside className="ss2-deck-visual ss2-deck-visual--left" aria-hidden="true">
-        <img className="ss2-deck-ambient-photo" src={profile.photo} alt="" />
-        <span className="ss2-deck-visual-glow" />
-        <span className="ss2-deck-hint ss2-deck-hint--pass"><X size={18} /> PASS <b>←</b></span>
-        <span className="ss2-deck-float ss2-deck-float--a" />
-        <span className="ss2-deck-float ss2-deck-float--b" />
-        <span className="ss2-deck-progress"><i><b style={{ width: `${progress}%` }} /></i><em>{seen + 1} / {total}</em></span>
+      <aside className="ss2-deck-visual ss2-deck-visual--left ss2-deck-visual--clickable"
+        onClick={() => onGoPassed?.()} title="See everyone you passed">
+        <img className="ss2-deck-ambient-photo" src={profile.photo} alt="" aria-hidden="true" />
+        <span className="ss2-deck-visual-glow" aria-hidden="true" />
+        <button type="button" className="ss2-deck-hint ss2-deck-hint--pass"
+          onClick={(e) => { e.stopPropagation(); onGoPassed?.(); }}
+          aria-label="Open passed profiles">
+          <X size={18} /> PASS <b>←</b>
+        </button>
+        <span className="ss2-deck-float ss2-deck-float--a" aria-hidden="true" />
+        <span className="ss2-deck-float ss2-deck-float--b" aria-hidden="true" />
+        <button type="button" className="ss2-deck-passed-chip"
+          onClick={(e) => { e.stopPropagation(); onGoPassed?.(); }}
+          aria-label="Open passed profiles">
+          <X size={16} /> {passedCount}
+        </button>
+        <span className="ss2-deck-progress" aria-hidden="true"><i><b style={{ width: `${progress}%` }} /></i><em>{seen + 1} / {total}</em></span>
       </aside>
 
       <div className="ss2-deck-wrap">
@@ -2812,20 +2893,25 @@ function SwipeDeck({ matches, total, me, requests, conversations, likedCount = 0
       {canUndo && <button type="button" className="ss2-deck-undo" onClick={onUndo}><RotateCcw size={14} /> Undo last swipe</button>}
       </div>
 
-      <aside className="ss2-deck-visual ss2-deck-visual--right" aria-label="Up next">
+      <aside className="ss2-deck-visual ss2-deck-visual--right ss2-deck-visual--clickable" aria-label="Up next"
+        onClick={() => onGoLiked?.()} title="See everyone you liked">
         <img className="ss2-deck-ambient-photo" src={profile.photo} alt="" aria-hidden="true" />
         <span className="ss2-deck-visual-glow" aria-hidden="true" />
-        <span className="ss2-deck-hint ss2-deck-hint--like" aria-hidden="true"><b>→</b> LIKE <Heart size={18} /></span>
+        <button type="button" className="ss2-deck-hint ss2-deck-hint--like"
+          onClick={(e) => { e.stopPropagation(); onGoLiked?.(); }}
+          aria-label="Open liked profiles">
+          <b>→</b> LIKE <Heart size={18} />
+        </button>
         <div className="ss2-deck-next-photos">
           {queue.map((m, i) => (
             <button key={m.profile.id} type="button" className={`ss2-deck-next-photo n${i}`}
-              onClick={() => onOpenProfile(m.profile.id)} aria-label={`Explore ${m.profile.fullName}`}>
+              onClick={(e) => { e.stopPropagation(); onOpenProfile(m.profile.id); }} aria-label={`Explore ${m.profile.fullName}`}>
               <img src={m.profile.photo} alt="" loading="lazy" />
               <em>{m.overallScore}%</em>
             </button>
           ))}
         </div>
-        <button type="button" className="ss2-deck-liked-chip" onClick={() => onGoLiked?.()} aria-label="Open liked profiles">
+        <button type="button" className="ss2-deck-liked-chip" onClick={(e) => { e.stopPropagation(); onGoLiked?.(); }} aria-label="Open liked profiles">
           <Heart size={16} /> {likedCount}
         </button>
         <span className="ss2-deck-progress" aria-hidden="true"><i><b style={{ width: `${progress}%` }} /></i><em>{matches.length} left</em></span>

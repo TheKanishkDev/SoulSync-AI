@@ -2314,3 +2314,57 @@ html[data-theme="light"] .grand-backdrop.ss2-liked-backdrop{
   .grand-backdrop.ss2-liked-backdrop,.ss2-liked-modal{animation:none!important}
   .ss2-liked-close{transition:none}
 }
+
+/* ===== Deck PASS / LIKE panels clickable + MacBook genie popups =====
+   Sir: PASS (left) and LIKE (right) side panels clickable — PASS opens the
+   Passed popup, LIKE opens the Liked popup. Open/close unfolds/folds like
+   the portfolio resume MacBook genie: the popup squeezes out of / back
+   into the clicked side panel (scale + skew, origin toward that side). */
+.ss2-deck-visual--clickable{cursor:pointer;transition:border-color .3s ease,box-shadow .3s ease}
+.ss2-deck-visual--clickable:hover{border-color:color-mix(in srgb,var(--ss2-rose,#e88) 55%,transparent);
+  box-shadow:0 24px 60px rgba(0,0,0,.35),inset 0 0 0 1px rgba(255,255,255,.06)}
+button.ss2-deck-hint{font:inherit;cursor:pointer}
+button.ss2-deck-hint--pass:hover{transform:rotate(-5deg) scale(1.07)}
+button.ss2-deck-hint--like:hover{transform:rotate(5deg) scale(1.07)}
+button.ss2-deck-hint:focus-visible,.ss2-deck-passed-chip:focus-visible{
+  outline:2px solid var(--ss2-rose,#e88);outline-offset:2px}
+.ss2-deck-passed-chip{position:absolute;right:1.2rem;bottom:4.4rem;z-index:3;display:inline-flex;
+  gap:.4rem;align-items:center;padding:.55rem .9rem;border-radius:99px;
+  border:1px solid rgba(255,150,165,.55);background:rgba(11,9,13,.45);color:#ffd7dc;
+  font:inherit;font-weight:900;cursor:pointer;backdrop-filter:blur(10px)}
+.ss2-deck-passed-chip:hover{background:rgba(120,20,40,.45)}
+
+.ss2-genie-backdrop{animation:ss2GenieBackdropIn .4s ease both}
+.ss2-genie-backdrop.is-closing{animation:ss2GenieBackdropOut .45s ease both}
+@keyframes ss2GenieBackdropIn{from{opacity:0}to{opacity:1}}
+@keyframes ss2GenieBackdropOut{from{opacity:1}to{opacity:0}}
+.ss2-genie{--gx:0px;--gy:46vh;--gskew:0deg;transform-origin:50% 105%;
+  will-change:transform,opacity;
+  animation:ss2GenieIn .62s cubic-bezier(.22,1,.36,1) both}
+.ss2-genie--left{--gx:-44vw;--gy:16vh;--gskew:13deg;transform-origin:0% 68%}
+.ss2-genie--right{--gx:44vw;--gy:16vh;--gskew:-13deg;transform-origin:100% 68%}
+.ss2-genie--center{--gx:0px;--gy:46vh;--gskew:0deg;transform-origin:50% 105%}
+.ss2-genie.is-closing{animation:ss2GenieOut .45s cubic-bezier(.55,.06,.68,.19) both}
+@keyframes ss2GenieIn{
+  0%{opacity:0;transform:translate(var(--gx),var(--gy)) scale(.06,.2) skewX(var(--gskew));
+     border-radius:60px}
+  38%{opacity:1;transform:translate(calc(var(--gx)*.42),calc(var(--gy)*.4)) scale(.58,.84)
+      skewX(calc(var(--gskew)*.45))}
+  68%{transform:translate(calc(var(--gx)*.08),calc(var(--gy)*.06)) scale(1.015,.985) skewX(0deg)}
+  100%{opacity:1;transform:translate(0,0) scale(1,1) skewX(0deg)}}
+@keyframes ss2GenieOut{
+  0%{opacity:1;transform:translate(0,0) scale(1,1) skewX(0deg)}
+  42%{opacity:1;transform:translate(calc(var(--gx)*.45),calc(var(--gy)*.45)) scale(.52,.8)
+      skewX(calc(var(--gskew)*.55))}
+  100%{opacity:0;transform:translate(var(--gx),var(--gy)) scale(.05,.16) skewX(var(--gskew));
+       border-radius:60px}}
+@media(max-width:640px){
+  .ss2-genie--left{--gx:-34vw;--gy:34vh}
+  .ss2-genie--right{--gx:34vw;--gy:34vh}
+  .ss2-genie--center{--gy:52vh}
+}
+@media(prefers-reduced-motion:reduce){
+  .ss2-genie,.ss2-genie.is-closing,.ss2-genie-backdrop,.ss2-genie-backdrop.is-closing{
+    animation:none!important}
+  .ss2-deck-visual--clickable,button.ss2-deck-hint{transition:none}
+}
