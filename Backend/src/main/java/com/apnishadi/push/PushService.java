@@ -2,9 +2,11 @@ package com.apnishadi.push;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
+import nl.martijndwars.webpush.Encoding;
 import nl.martijndwars.webpush.Notification;
 import nl.martijndwars.webpush.Urgency;
-import org.apache.http.HttpResponse;
+import org.apache.http.Header;
+import org.apache.http.client.methods.HttpPost;
 import org.apache.http.util.EntityUtils;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.slf4j.Logger;
@@ -14,7 +16,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.security.Security;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,6 +52,21 @@ public class PushService {
 	private final String subject;
 	private final ExecutorService executor;
 	private final ExecutorService sendExecutor;
+
+	/**
+	 * Transport: java.net.http.HttpClient, NOT the library's Apache async
+	 * client. web-push 5.1.2 PushService.send() uses
+	 * HttpAsyncClients.createSystem(), which does not send TLS SNI on this
+	 * JVM — Google then serves its default certificate
+	 * (CN=upload.video.google.com) for fcm.googleapis.com and every push
+	 * dies with SSLPeerUnverifiedException (sent=0). The library still does
+	 * payload encryption + VAPID signing via preparePost(); we only replace
+	 * the wire transport, which sends SNI + hostname verification correctly.
+	 */
+	private final HttpClient httpClient = HttpClient.newBuilder()
+			.version(HttpClient.Version.HTTP_1_1)
+			.connectTimeout(Duration.ofSeconds(10))
+			.build();
 
 	/** Null when push is disabled (keys missing/invalid). */
 	private nl.martijndwars.webpush.PushService webPush;
@@ -233,16 +255,29 @@ public class PushService {
 					.urgency(Urgency.HIGH)
 					.ttl(ttlSeconds)
 					.build();
-			HttpResponse response = webPush.send(notification);
-			int status = response.getStatusLine().getStatusCode();
-			String responseBody = "";
-			try {
-				if (response.getEntity() != null) {
-					responseBody = EntityUtils.toString(response.getEntity(), StandardCharsets.UTF_8);
+			// AES128GCM explicitly: PushService.send(notification) defaults to
+			// legacy AESGCM; modern push services (FCM /wp) want aes128gcm.
+			HttpPost prepared = webPush.preparePost(notification, Encoding.AES128GCM);
+			byte[] requestBody = prepared.getEntity() == null
+					? new byte[0]
+					: EntityUtils.toByteArray(prepared.getEntity());
+			HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
+					.uri(URI.create(prepared.getURI().toString()))
+					.timeout(Duration.ofSeconds(15))
+					.POST(HttpRequest.BodyPublishers.ofByteArray(requestBody));
+			for (Header header : prepared.getAllHeaders()) {
+				// java.net.http rejects restricted headers (host, content-length…);
+				// the library only sets TTL/Urgency/Content-*/Authorization/Crypto-Key.
+				try {
+					requestBuilder.header(header.getName(), header.getValue());
+				} catch (IllegalArgumentException ignored) {
+					// Restricted header — HttpClient sets it itself.
 				}
-			} catch (Exception ignored) {
-				// Diagnostics only.
 			}
+			HttpResponse<String> response = httpClient.send(requestBuilder.build(),
+					HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+			int status = response.statusCode();
+			String responseBody = response.body() == null ? "" : response.body();
 			if (responseBody.length() > 300) responseBody = responseBody.substring(0, 300);
 			long elapsedMs = (System.nanoTime() - start) / 1_000_000;
 			if (status == 404 || status == 410) {
