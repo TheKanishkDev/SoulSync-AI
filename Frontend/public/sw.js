@@ -10,7 +10,7 @@
  * activation deletes every older soulsync-* cache.
  */
 
-const CACHE_VERSION = "v3";
+const CACHE_VERSION = "v4";
 const STATIC_CACHE = `soulsync-static-${CACHE_VERSION}`;
 const SHELL_CACHE = `soulsync-shell-${CACHE_VERSION}`;
 const KNOWN_CACHES = [STATIC_CACHE, SHELL_CACHE];
@@ -125,37 +125,56 @@ self.addEventListener("fetch", (event) => {
 /* ------------------------------------------------------------------ */
 
 self.addEventListener("push", (event) => {
+  // Payload: { title: sender name, body: message, url, tag }.
+  // Parse defensively — a parse failure must still show the most specific
+  // notification possible, never a generic one.
   let payload = {};
-  try {
-    payload = event.data ? event.data.json() : {};
-  } catch {
+  if (event.data) {
     try {
-      payload = { body: event.data ? event.data.text() : "" };
+      const parsed = event.data.json();
+      payload = parsed && typeof parsed === "object" ? parsed : { body: String(parsed || "") };
     } catch {
-      payload = {};
+      try {
+        const text = event.data.text();
+        try { payload = JSON.parse(text); } catch { payload = { body: text }; }
+      } catch {
+        payload = {};
+      }
     }
   }
+  if (payload && typeof payload.data === "object" && !payload.title && payload.data.title) {
+    payload = { ...payload.data, ...payload };
+  }
 
-  const title = payload.title || "SoulSync AI";
+  const title = String(payload.title || "").trim() || "SoulSync AI";
+  const body = String(payload.body || "").trim() || "You have a new message on SoulSync AI.";
   const url = payload.url || "/";
   const options = {
-    body: payload.body || "You have a new update on SoulSync AI.",
+    body,
     icon: "/icon-192.png",
     badge: "/icon-192.png",
     vibrate: [120, 60, 120],
-    // Same tag replaces the previous notification for that chat/screen
-    // instead of stacking duplicates; renotify still buzzes the phone.
     tag: payload.tag || `soulsync-${url}`,
     renotify: true,
     timestamp: Date.now(),
     data: { url },
-    actions: [{ action: "open", title: "Open" }],
   };
+  // Notification actions are NOT supported everywhere (iOS Safari and some
+  // Android builds report maxActions 0); passing them there makes
+  // showNotification() reject, and Chrome then shows its own generic
+  // "you have a notification" placeholder instead of sender + message.
+  if (typeof Notification !== "undefined" && Notification.maxActions > 0) {
+    options.actions = [{ action: "open", title: "Open" }];
+  }
 
-  // userVisibleOnly subscriptions MUST show a notification for every push,
-  // otherwise Chrome shows a generic "site updated in the background"
-  // notice and can eventually revoke the subscription.
-  event.waitUntil(self.registration.showNotification(title, options));
+  // userVisibleOnly subscriptions MUST show a notification for every push.
+  // If the rich options are rejected for any platform reason, retry with
+  // bare-minimum options so the sender name + message still appear.
+  event.waitUntil(
+    self.registration.showNotification(title, options).catch(() =>
+      self.registration.showNotification(title, { body, data: { url } }),
+    ),
+  );
 });
 
 self.addEventListener("notificationclick", (event) => {
