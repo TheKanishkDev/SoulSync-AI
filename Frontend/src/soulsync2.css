@@ -2018,3 +2018,102 @@ html[data-theme="light"] .ss2-detail-page .detail-photo-frame{
 @media(prefers-reduced-motion:reduce){
   .ss2-starters-body,.ss2-starters-chevron{transition:none!important}
 }
+
+/* ===== Global living background (sir: poori website ka background appealing/
+   attractive ho, plain black nahi) — layered warm aurora (rose/violet/peach)
+   breathing slowly, a quiet constellation of stars, fine grain and a soft
+   vignette, fixed behind every page. Content surfaces stay solid enough for
+   readability; only the ground between them comes alive. ===== */
+body{
+  background:
+    radial-gradient(70rem 42rem at 85% -10%,rgba(211,160,170,.14),transparent 62%),
+    radial-gradient(60rem 40rem at -12% 28%,rgba(124,92,255,.12),transparent 60%),
+    radial-gradient(54rem 34rem at 55% 112%,rgba(231,183,143,.10),transparent 65%),
+    linear-gradient(180deg,#0d0a10,var(--ss2-bg) 34%,#0a080c)!important;
+  background-attachment:fixed!important}
+/* aurora layer — large soft colour fields drifting/breathing very slowly */
+body::before{
+  content:"";display:block!important;position:fixed;inset:-14%;z-index:0;
+  pointer-events:none;
+  background:
+    radial-gradient(46rem 30rem at 78% 12%,rgba(211,160,170,.20),transparent 64%),
+    radial-gradient(42rem 30rem at 12% 38%,rgba(124,92,255,.18),transparent 62%),
+    radial-gradient(38rem 26rem at 62% 88%,rgba(231,183,143,.15),transparent 66%),
+    radial-gradient(30rem 22rem at 94% 64%,rgba(111,159,232,.10),transparent 64%),
+    radial-gradient(26rem 18rem at 34% 6%,rgba(184,169,217,.12),transparent 62%);
+  animation:ss2-aurora-breathe 22s ease-in-out infinite alternate;
+  will-change:transform,opacity}
+@keyframes ss2-aurora-breathe{
+  from{transform:translate3d(-1.2%,-.8%,0) scale(1);opacity:.82}
+  to{transform:translate3d(1.4%,1.1%,0) scale(1.07);opacity:1}}
+/* constellation stars + grain + vignette, one quiet fixed layer */
+body::after{
+  content:"";display:block!important;position:fixed;inset:0;z-index:0;
+  pointer-events:none;opacity:.55;
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 18%,rgba(244,239,230,.75),transparent 60%),
+    radial-gradient(1px 1px at 28% 8%,rgba(231,183,143,.7),transparent 60%),
+    radial-gradient(1.5px 1.5px at 44% 22%,rgba(184,169,217,.65),transparent 60%),
+    radial-gradient(1px 1px at 63% 12%,rgba(244,239,230,.6),transparent 60%),
+    radial-gradient(2px 2px at 81% 26%,rgba(211,160,170,.7),transparent 60%),
+    radial-gradient(1px 1px at 92% 9%,rgba(244,239,230,.55),transparent 60%),
+    radial-gradient(1px 1px at 7% 52%,rgba(184,169,217,.55),transparent 60%),
+    radial-gradient(1.5px 1.5px at 22% 74%,rgba(231,183,143,.6),transparent 60%),
+    radial-gradient(1px 1px at 38% 58%,rgba(244,239,230,.5),transparent 60%),
+    radial-gradient(1.5px 1.5px at 57% 82%,rgba(211,160,170,.55),transparent 60%),
+    radial-gradient(1px 1px at 73% 55%,rgba(244,239,230,.5),transparent 60%),
+    radial-gradient(1.5px 1.5px at 88% 78%,rgba(184,169,217,.6),transparent 60%),
+    radial-gradient(1px 1px at 96% 44%,rgba(231,183,143,.55),transparent 60%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E"),
+    radial-gradient(120% 90% at 50% 42%,transparent 58%,rgba(4,3,6,.5) 100%);
+  background-size:auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,auto,140px 140px,cover;
+  mix-blend-mode:screen}
+#root{position:relative;z-index:1}
+/* let the living ground show through page shells/sections (cards stay solid) */
+main,.app-shell,.login-page,.match-section,.dashboard-hero,.detail-hero,
+.bio-section,.ss2-section,.pol-error{background:transparent!important}
+/* section depth: hairline light seams + a whisper of tint between bands */
+.match-section,.ss2-today,.bio-section{position:relative}
+.match-section::before,.bio-section::before{
+  content:"";position:absolute;left:var(--ss2-page-x);right:var(--ss2-page-x);top:0;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(211,160,170,.35),rgba(184,169,217,.35),transparent);
+  pointer-events:none}
+/* cards get a soft top-light so they lift off the aurora */
+.match-card,.ss2-card,.ss2-today-card,.feat-card,.ai-card{
+  background:linear-gradient(165deg,
+    color-mix(in srgb,var(--ss2-surface) 96%,#ffffff 4%),
+    var(--ss2-surface) 55%,
+    color-mix(in srgb,var(--ss2-surface) 92%,#000000 8%))!important}
+/* light theme: ivory ground, same warmth at editorial strength */
+html[data-theme="light"] body{
+  background:
+    radial-gradient(70rem 42rem at 85% -10%,rgba(180,95,112,.13),transparent 62%),
+    radial-gradient(60rem 40rem at -12% 28%,rgba(101,67,224,.10),transparent 60%),
+    radial-gradient(54rem 34rem at 55% 112%,rgba(185,122,69,.12),transparent 65%),
+    linear-gradient(180deg,#f9f4ea,var(--ss2-bg) 36%,#f2ead9)!important;
+  background-attachment:fixed!important}
+html[data-theme="light"] body::before{
+  background:
+    radial-gradient(46rem 30rem at 78% 12%,rgba(180,95,112,.16),transparent 64%),
+    radial-gradient(42rem 30rem at 12% 38%,rgba(101,67,224,.13),transparent 62%),
+    radial-gradient(38rem 26rem at 62% 88%,rgba(185,122,69,.15),transparent 66%),
+    radial-gradient(30rem 22rem at 94% 64%,rgba(53,101,196,.08),transparent 64%)}
+html[data-theme="light"] body::after{opacity:.35;mix-blend-mode:multiply;
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 18%,rgba(180,95,112,.5),transparent 60%),
+    radial-gradient(1px 1px at 44% 22%,rgba(101,67,224,.45),transparent 60%),
+    radial-gradient(2px 2px at 81% 26%,rgba(185,122,69,.5),transparent 60%),
+    radial-gradient(1.5px 1.5px at 57% 82%,rgba(180,95,112,.4),transparent 60%),
+    radial-gradient(1.5px 1.5px at 88% 78%,rgba(101,67,224,.4),transparent 60%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.35'/%3E%3C/svg%3E"),
+    radial-gradient(120% 90% at 50% 42%,transparent 62%,rgba(120,92,60,.16) 100%);
+  background-size:auto,auto,auto,auto,auto,140px 140px,cover}
+/* phone: calmer + cheaper — no drift, lighter grain/stars */
+@media(max-width:768px){
+  body::before{animation:none;opacity:.75;inset:-8%}
+  body::after{opacity:.32}
+  html[data-theme="light"] body::after{opacity:.22}
+}
+@media(prefers-reduced-motion:reduce){
+  body::before{animation:none!important}
+}
