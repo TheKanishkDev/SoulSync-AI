@@ -8,7 +8,6 @@
 
 <a href="https://soul-sync-ai-ten.vercel.app"><img src="https://img.shields.io/badge/🚀_LIVE_APP-Open_SoulSync-F6C177?style=for-the-badge&logo=vercel&logoColor=black"/></a>
 <a href="https://soulsync-ai-8hyt.onrender.com/api/health"><img src="https://img.shields.io/badge/💚_BACKEND-Health_Check-2B1055?style=for-the-badge&logo=render&logoColor=white"/></a>
-<a href="https://thekanishkdev.github.io/"><img src="https://img.shields.io/badge/👑_PORTFOLIO-Kanishka_Gupta-C86DD7?style=for-the-badge&logo=githubpages&logoColor=white"/></a>
 
 <br/><br/>
 
@@ -266,7 +265,6 @@ Secrets never committed — env vars only.
 
 ### 👑 Built by **Kanishka Gupta**
 
-[![Portfolio](https://img.shields.io/badge/Portfolio-thekanishkdev.github.io-F6C177?style=for-the-badge&logo=githubpages&logoColor=black)](https://thekanishkdev.github.io/)
 [![GitHub](https://img.shields.io/badge/GitHub-TheKanishkDev-181717?style=for-the-badge&logo=github)](https://github.com/TheKanishkDev)
 [![LinkedIn](https://img.shields.io/badge/LinkedIn-Kanishka_Gupta-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/kanishkagupta1609/)
 [![Live](https://img.shields.io/badge/SoulSync-Live-2B1055?style=for-the-badge&logo=vercel&logoColor=white)](https://soul-sync-ai-ten.vercel.app)
