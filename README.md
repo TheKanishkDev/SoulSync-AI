@@ -24,6 +24,16 @@
 
 </div>
 
+<div align="center">
+
+## ▶ Watch the demo
+
+<a href="https://www.youtube.com/watch?v=s9RRUYXdzfE"><img width="80%" src="docs/assets/demo-thumbnail.png" alt="SoulSync demo video — click to watch on Yo                                                         uTube"/></a>
+
+**[▶ Watch the SoulSync demo on YouTube](https://www.youtube.com/watch?v=s9RRUYXdzfE)** — 80 seconds, every feature in motion: swipe deck, live chat, push notifications, Who Viewed Me, AI Advisor and kundli.
+
+</div>
+
 <img width="100%" src="docs/assets/marquee.svg" alt="animated feature marquee"/>
 
 <img width="100%" src="docs/assets/divider.svg" alt="animated divider"/>
