@@ -28,9 +28,9 @@
 
 ## ▶ Watch the demo
 
-<a href="https://www.youtube.com/watch?v=s9RRUYXdzfE"><img width="80%" src="docs/assets/demo-thumbnail.png" alt="SoulSync demo video — click to watch on Yo                                                         uTube"/></a>
+<a href="https://youtu.be/gtX0SuJwUYs"><img width="80%" src="docs/assets/demo-thumbnail.png" alt="SoulSync demo video — click to watch on Yo                                                         uTube"/></a>
 
-**[▶ Watch the SoulSync demo on YouTube](https://www.youtube.com/watch?v=s9RRUYXdzfE)** — 80 seconds, every feature in motion: swipe deck, live chat, push notifications, Who Viewed Me, AI Advisor and kundli.
+**[▶ Watch the SoulSync demo on YouTube](https://youtu.be/gtX0SuJwUYs)** — 80 seconds, every feature in motion: swipe deck, live chat, push notifications, Who Viewed Me, AI Advisor and kundli.
 
 </div>
 
