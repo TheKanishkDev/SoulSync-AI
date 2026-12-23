@@ -51,6 +51,13 @@ public class InterestRequestController {
 		return ResponseEntity.noContent().build();
 	}
 
+	@PostMapping("/{requestId}/unfollow")
+	public ResponseEntity<Void> unfollowRequest(@PathVariable Long requestId,
+			@Valid @RequestBody RespondToInterestRequest command) {
+		connectionService.unfollowRequest(requestId, command.profileId());
+		return ResponseEntity.noContent().build();
+	}
+
 	@PostMapping("/{requestId}/decline")
 	public InterestRequestResponse declineRequest(
 			@PathVariable Long requestId,

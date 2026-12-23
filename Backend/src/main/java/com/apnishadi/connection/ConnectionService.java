@@ -140,6 +140,23 @@ public class ConnectionService {
 		interestRequestRepository.delete(request);
 	}
 
+	@Transactional
+	public void unfollowRequest(Long requestId, Long profileId) {
+		InterestRequest request = getRequest(requestId);
+		boolean party = request.getSenderProfile().getId().equals(profileId)
+				|| request.getReceiverProfile().getId().equals(profileId);
+		if (!party) throw new ResponseStatusException(FORBIDDEN, "Only a connected person can unfollow");
+		if (request.getStatus() != InterestRequestStatus.ACCEPTED)
+			throw new ResponseStatusException(BAD_REQUEST, "Only an accepted connection can be removed");
+		// End connection fully: chat + messages deleted, request deleted so
+		// privacy re-hides phone/photo and either side can Connect again.
+		conversationRepository.findByInterestRequestId(requestId).ifPresent(conv -> {
+			chatMessageRepository.deleteAll(chatMessageRepository.findByConversationIdOrderByCreatedAtAsc(conv.getId()));
+			conversationRepository.delete(conv);
+		});
+		interestRequestRepository.delete(request);
+	}
+
 	public List<ConversationResponse> getConversations(Long profileId) {
 		var conversations = conversationRepository.findForProfile(profileId);
 		var profiles = new java.util.ArrayList<Profile>();
