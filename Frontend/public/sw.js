@@ -10,7 +10,7 @@
  * activation deletes every older soulsync-* cache.
  */
 
-const CACHE_VERSION = "v5";
+const CACHE_VERSION = "v6";
 const STATIC_CACHE = `soulsync-static-${CACHE_VERSION}`;
 const SHELL_CACHE = `soulsync-shell-${CACHE_VERSION}`;
 const KNOWN_CACHES = [STATIC_CACHE, SHELL_CACHE];
