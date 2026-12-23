@@ -142,12 +142,14 @@ export function PrivacyControls({ profile, onChange, apiBase }) {
     onChange?.(next);
     if (apiBase && profile?.id) {
       setSaveState("Saving…");
-      fetch(`${apiBase}/profiles/${profile.id}/privacy`, {
+      const save = () => fetch(`${apiBase}/profiles/${profile.id}/privacy`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(next),
-      })
-        .then((r) => { if (!r.ok) throw new Error("save failed"); setSaveState("Saved — enforced for everyone"); })
+      }).then((r) => { if (!r.ok) throw new Error("save failed"); });
+      save()
+        .catch(() => new Promise((res) => setTimeout(res, 1500)).then(save))
+        .then(() => setSaveState("Saved — enforced for everyone"))
         .catch(() => setSaveState("Could not save — check connection and toggle again"));
     }
   };
