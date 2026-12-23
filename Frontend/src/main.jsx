@@ -1,7 +1,6 @@
 import { StrictMode, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   User,
-  Settings,
   Heart,
   LogOut,
   Trash2,
@@ -2372,33 +2371,7 @@ function TopNav({
               <ChevronRight size={16} />
             </button>
 
-            <button
-              className="dropdown-item"
-              onClick={() => {
-                setShowMenu(false);
-                onOpenProfile();
-              }}
-            >
-              <div>
-                <Settings size={18} />
-                <span>Settings</span>
-              </div>
-              <ChevronRight size={16} />
-            </button>
 
-            <button
-              className="dropdown-item"
-              onClick={() => {
-                setShowMenu(false);
-                onGoMatches();
-              }}
-            >
-              <div>
-                <Heart size={18} />
-                <span>Discover</span>
-              </div>
-              <ChevronRight size={16} />
-            </button>
 
             <div className="dropdown-divider"></div>
 
@@ -2648,7 +2621,10 @@ function SwipeListModal({ kind = "liked", origin = "center", profile, matches, a
     return () => document.removeEventListener("keydown", onKey);
   });
 
-  const listMatches = mounted ? visibleIds.map((id) =>
+  const resolvedIds = visibleIds.filter((id) =>
+    matches.some((m) => Number(m.profile.id) === Number(id))
+    || allProfiles.some((x) => Number(x.id) === Number(id)));
+  const listMatches = mounted ? resolvedIds.map((id) =>
     matches.find((m) => Number(m.profile.id) === Number(id))
     || (() => { const p = allProfiles.find((x) => Number(x.id) === Number(id)); return p ? { profile: p, overallScore: 0, topReasons: [] } : null; })(),
   ).filter(Boolean) : [];
@@ -2656,7 +2632,7 @@ function SwipeListModal({ kind = "liked", origin = "center", profile, matches, a
     ? {
         eyebrow: "Passed profiles",
         title: "Everyone you passed, in one place.",
-        count: `${visibleIds.length} ${visibleIds.length === 1 ? "person" : "people"} you passed`,
+        count: `${resolvedIds.length} ${resolvedIds.length === 1 ? "person" : "people"} you passed`,
         label: "Passed profiles",
         closeLabel: "Close passed profiles",
         emptyTitle: "No one passed yet",
@@ -2665,7 +2641,7 @@ function SwipeListModal({ kind = "liked", origin = "center", profile, matches, a
     : {
         eyebrow: "Liked profiles",
         title: "Everyone you liked, in one place.",
-        count: `${visibleIds.length} ${visibleIds.length === 1 ? "person" : "people"} you liked`,
+        count: `${resolvedIds.length} ${resolvedIds.length === 1 ? "person" : "people"} you liked`,
         label: "Liked profiles",
         closeLabel: "Close liked profiles",
         emptyTitle: "No one liked yet",
