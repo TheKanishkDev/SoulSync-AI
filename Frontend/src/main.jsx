@@ -65,6 +65,22 @@ const API_BASE_URL =
 
 const WS_BASE_URL = API_BASE_URL.replace(/^http/, "ws").replace(/\/api$/, "");
 
+// Instant deck: last good profiles/matches cached locally, shown immediately
+// on reload while fresh data loads behind. Partial failures never shrink it.
+const DECK_CACHE_KEY = "soulsync-deck-cache-v1";
+function readDeckCache() { try { return JSON.parse(localStorage.getItem(DECK_CACHE_KEY)) || {}; } catch { return {}; } }
+function writeDeckCache(patch) { try { localStorage.setItem(DECK_CACHE_KEY, JSON.stringify({ ...readDeckCache(), ...patch })); } catch {} }
+function relativeTime(iso, now = Date.now()) {
+  const t = new Date(iso).getTime(); if (!t) return "";
+  const sec = Math.max(0, Math.floor((now - t) / 1000));
+  if (sec < 45) return "just now";
+  const min = Math.floor(sec / 60); if (min < 60) return `${min} min ago`;
+  const hr = Math.floor(min / 60); if (hr < 24) return `${hr}h ago`;
+  const d = new Date(t);
+  return `${d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}, ${d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}`;
+}
+function useNowTick(ms = 30000) { const [now, setNow] = useState(Date.now()); useEffect(() => { const id = setInterval(() => setNow(Date.now()), ms); return () => clearInterval(id); }, [ms]); return now; }
+
 const LOGIN_HERO_PHOTO =
   "https://images.pexels.com/photos/30482896/pexels-photo-30482896.jpeg?auto=compress&cs=tinysrgb&w=1800";
 
@@ -495,15 +511,15 @@ function App() {
   const [storedSession] = useState(readStoredSession);
   const [initialRoute] = useState(() => parseRoute());
   const restoredProfileId = storedSession?.profile?.id ?? null;
-  const [profiles, setProfiles] = useState(() =>
-    storedSession
-      ? upsertProfile(fallbackProfiles, withPhoto(storedSession.profile))
-      : fallbackProfiles,
-  );
+  const [profiles, setProfiles] = useState(() => {
+    const cached = (readDeckCache().profiles || []).map(withPhoto);
+    const base = cached.length > fallbackProfiles.length ? cached : fallbackProfiles;
+    return storedSession ? upsertProfile(base, withPhoto(storedSession.profile)) : base;
+  });
   const [loggedInProfileId, setLoggedInProfileId] = useState(restoredProfileId);
   const [authError, setAuthError] = useState("");
   const [isAuthLoading, setIsAuthLoading] = useState(false);
-  const [matches, setMatches] = useState([]);
+  const [matches, setMatches] = useState(() => (readDeckCache().matches || []).map((m) => ({ ...m, profile: withPhoto(m.profile) })));
   const [selectedProfileId, setSelectedProfileId] = useState(restoredProfileId ? initialRoute.profileId : null);
   const [report, setReport] = useState(null);
   const [aiMessages, setAiMessages] = useState(restoredProfileId && initialRoute.modal === "advisor" ? [AI_GREETING] : []);
@@ -538,8 +554,10 @@ function App() {
   const inFlightWithdraws = useRef(new Set());
   const requestsFetchInFlight = useRef(false);
   const resolvedRequestIds = useRef(new Map()); // accepted/declined id -> status, poll cannot resurrect as PENDING
+  const profilesRef = useRef([]);
   const loggedInProfileIdRef = useRef(restoredProfileId);
   loggedInProfileIdRef.current = loggedInProfileId;
+  profilesRef.current = profiles;
   const applyingRouteUntilRef = useRef(0);
   const fetchedConversationIdRef = useRef(null);
 
@@ -640,6 +658,9 @@ function App() {
       return undefined;
     }
     syncPushSubscription(loggedInProfileId, API_BASE_URL);
+    const heartbeat = () => { if (!document.hidden) fetch(`${API_BASE_URL}/presence/${loggedInProfileId}/heartbeat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => {}); };
+    heartbeat();
+    const heartbeatId = window.setInterval(heartbeat, 25000);
     const resyncPush = () => {
       if (!document.hidden) syncPushSubscription(loggedInProfileId, API_BASE_URL);
     };
@@ -660,6 +681,7 @@ function App() {
     }, 3000);
     return () => {
       window.clearInterval(intervalId);
+      window.clearInterval(heartbeatId);
       document.removeEventListener("visibilitychange", resyncPush);
       document.removeEventListener("visibilitychange", refetchNow);
       window.removeEventListener("focus", resyncPush);
@@ -709,10 +731,14 @@ function App() {
     [profiles, selectedProfileId],
   );
 
-  const visibleMatches =
-    matches.length > 0
-      ? matches
-      : buildFallbackMatches(profiles, loggedInProfileId);
+  const visibleMatches = (() => {
+    const eligible = buildFallbackMatches(profiles, loggedInProfileId);
+    if (!matches.length) return eligible;
+    const have = new Set(matches.map((m) => m.profile.id));
+    const missing = eligible.filter((m) => !have.has(m.profile.id));
+    // Never let a partial/slow matches response shrink the deck (3 vs 9 bug).
+    return missing.length ? [...matches, ...missing] : matches;
+  })();
 
   const pendingIncomingRequests = interestRequests.filter(
     (request) =>
@@ -724,21 +750,26 @@ function App() {
     (conversation) => conversation.id === Number(selectedConversationId),
   );
 
-  async function fetchProfiles() {
+  async function fetchProfiles(viewerOverride) {
     try {
-      const viewerId = loggedInProfileIdRef.current;
+      const viewerId = viewerOverride ?? loggedInProfileIdRef.current;
       const response = await fetch(`${API_BASE_URL}/profiles${viewerId ? `?viewerId=${viewerId}` : ""}`);
       if (!response.ok) {
         throw new Error("Profile API unavailable");
       }
       const apiProfiles = await response.json();
       const decorated = withPhotos(apiProfiles);
+      if (decorated.length) writeDeckCache({ profiles: apiProfiles });
       const session = readStoredSession();
-      setProfiles(
-        session && !decorated.some((candidate) => candidate.id === session.profile.id)
-          ? upsertProfile(decorated, withPhoto(session.profile))
-          : decorated,
-      );
+      setProfiles((current) => {
+        // Union merge: fresh wins per id, partial response never shrinks deck.
+        let merged = decorated.length >= current.length ? decorated
+          : current.map((c) => decorated.find((d) => d.id === c.id) || c)
+              .concat(decorated.filter((d) => !current.some((c) => c.id === d.id)));
+        if (session && !merged.some((candidate) => candidate.id === session.profile.id))
+          merged = upsertProfile(merged, withPhoto(session.profile));
+        return merged;
+      });
       setStatus("Profiles curated around who you are — not just your biodata.");
       if (loggedInProfileIdRef.current) {
         fetchMatches(loggedInProfileIdRef.current);
@@ -801,9 +832,12 @@ function App() {
     setReport(null);
     setIsAssistantOpen(false);
     setAiMessages([]);
-    await fetchMatches(decoratedProfile.id);
-    await fetchRequests(decoratedProfile.id);
-    await fetchConversations(decoratedProfile.id);
+    // Parallel, none blocks the deck; profiles refetched WITH viewerId so
+    // mutual phone/photo reveal correctly after fresh login.
+    fetchProfiles(decoratedProfile.id);
+    fetchMatches(decoratedProfile.id);
+    fetchRequests(decoratedProfile.id);
+    fetchConversations(decoratedProfile.id);
   }
 
   async function loginWithPassword(credentials) {
@@ -922,15 +956,13 @@ if (selectedImage) {
         throw new Error("Matches API unavailable");
       }
       const apiMatches = await response.json();
-      setMatches(
-        apiMatches.map((match) => ({
-          ...match,
-          profile: withPhoto(match.profile),
-        })),
-      );
+      if (apiMatches.length) writeDeckCache({ matches: apiMatches });
+      setMatches((current) => apiMatches.length >= current.length
+        ? apiMatches.map((match) => ({ ...match, profile: withPhoto(match.profile) }))
+        : current);
       setStatus("Ranked by personality, values, city and long-term goals.");
     } catch {
-      setMatches(buildFallbackMatches(profiles, profileId));
+      setMatches((current) => current.length ? current : buildFallbackMatches(profilesRef.current, profileId));
       setStatus("Preview matches for now — live ranking returns with the service.");
     }
   }
@@ -952,6 +984,11 @@ if (selectedImage) {
     // solely on an explicit manual click (Chat with AI advisor / nav).
     window.history.pushState({ soulsync: true }, "", `#/profile/${Number(profileId)}`);
     setSelectedProfileId(Number(profileId));
+    // Fresh detail with viewerId: reveals phone/photo if mutual, re-hides if not.
+    fetch(`${API_BASE_URL}/profiles/${viewedId}${viewerId ? `?viewerId=${viewerId}` : ""}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((fresh) => { if (fresh) setProfiles((cur) => upsertProfile(cur, withPhoto(fresh))); })
+      .catch(() => {});
     setReport(null);
     setIsAssistantOpen(false);
     setAiMessages([]);
@@ -1166,6 +1203,7 @@ if (selectedImage) {
       const conversation = withPhotosOnConversation(await response.json());
       requestMutationAt.current = Date.now();
       openConversation(conversation);
+      fetchProfiles(loggedInProfileId);
       fetchRequests(loggedInProfileId);
       fetchConversations(loggedInProfileId);
       setStatus("Connection accepted. Your private chat is open.");
@@ -1228,6 +1266,36 @@ if (selectedImage) {
       setStatus("That interest could not be unsent just now. Please try again in a moment.");
     } finally {
       inFlightWithdraws.current.delete(request.id);
+    }
+  }
+
+  async function unfollowConnection(request, otherName) {
+    if (!request?.id || request.id < 0) return;
+    const name = otherName || "this person";
+    if (!window.confirm(`Unfollow ${name}? Your connection and private chat will end, and phone/photo will be hidden again. You can Connect again later.`)) return;
+    withdrawnRequestIds.current.set(request.id, Date.now());
+    resolvedRequestIds.current.set(request.id, "REMOVED");
+    requestMutationAt.current = Date.now();
+    const prevRequests = interestRequests; const prevConversations = conversations;
+    setInterestRequests((cur) => cur.filter((r) => r.id !== request.id));
+    setConversations((cur) => cur.filter((c) => c.interestRequestId !== request.id &&
+      !((c.profileOne?.id === request.senderProfile.id && c.profileTwo?.id === request.receiverProfile.id) ||
+        (c.profileOne?.id === request.receiverProfile.id && c.profileTwo?.id === request.senderProfile.id))));
+    setSelectedConversationId(null);
+    setStatus(`Unfollowed ${name}. You can Connect again anytime.`);
+    try {
+      const response = await fetch(`${API_BASE_URL}/interest-requests/${request.id}/unfollow`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profileId: Number(loggedInProfileId) }),
+      });
+      if (!response.ok) throw new Error("Unfollow failed");
+      requestMutationAt.current = Date.now();
+      fetchProfiles(loggedInProfileId);
+    } catch {
+      withdrawnRequestIds.current.delete(request.id);
+      resolvedRequestIds.current.delete(request.id);
+      setInterestRequests(prevRequests); setConversations(prevConversations);
+      setStatus("That connection could not be removed just now. Please try again.");
     }
   }
 
@@ -1429,6 +1497,7 @@ if (selectedImage) {
           onAccept={acceptInterest}
           onDecline={declineInterest}
           onWithdraw={withdrawInterest}
+          onUnfollow={unfollowConnection}
           onOpenConversation={openConversation}
         />
       )}
@@ -1465,6 +1534,7 @@ if (selectedImage) {
           onSendAiMessage={sendAiMessage}
           onSendInterest={() => sendInterest(selectedProfile.id)}
           onWithdraw={withdrawInterest}
+          onUnfollow={unfollowConnection}
           onOpenConversation={openConversation}
         />
       ) : (
@@ -1503,6 +1573,12 @@ if (selectedImage) {
             })
           }
           onSendMessage={sendPersonMessage}
+          onUnfollow={() => {
+            const other = otherConversationProfile(selectedConversation, Number(loggedInProfileId));
+            const req = requestBetween(interestRequests, Number(loggedInProfileId), other?.id)
+              || { id: selectedConversation.interestRequestId, senderProfile: selectedConversation.profileOne, receiverProfile: selectedConversation.profileTwo };
+            unfollowConnection(req, other?.fullName);
+          }}
         />
       )}
       <NotificationPrompt profileId={loggedInProfileId} apiBase={API_BASE_URL} />
@@ -3219,6 +3295,7 @@ function ProfileDetail({
   onSendAiMessage,
   onSendInterest,
   onWithdraw,
+  onUnfollow,
   onOpenConversation,
 }) {
   return (
@@ -3286,8 +3363,10 @@ function ProfileDetail({
               request={request}
               conversation={conversation}
               loggedInProfile={loggedInProfile}
+              profile={profile}
               onSendInterest={onSendInterest}
               onWithdraw={onWithdraw}
+              onUnfollow={onUnfollow}
               onOpenConversation={onOpenConversation}
             />
             <LikeButton profileId={profile.id} ownerId={loggedInProfile.id} />
@@ -3420,18 +3499,26 @@ function ConnectionActions({
   request,
   conversation,
   loggedInProfile,
+  profile,
   onSendInterest,
   onWithdraw,
+  onUnfollow,
   onOpenConversation,
 }) {
-  if (conversation) {
+  if (conversation || request?.status === "ACCEPTED") {
     return (
-      <button
-        className="primary-button"
-        onClick={() => onOpenConversation(conversation)}
-      >
-        Open private chat
-      </button>
+      <div className="connection-note">
+        {conversation && (
+          <button className="primary-button" onClick={() => onOpenConversation(conversation)}>
+            Open private chat
+          </button>
+        )}
+        {request?.id > 0 && (
+          <button type="button" className="secondary-button" onClick={() => onUnfollow?.(request, profile?.fullName)}>
+            Unfollow
+          </button>
+        )}
+      </div>
     );
   }
 
@@ -3597,11 +3684,17 @@ function RequestCenter({
   onAccept,
   onDecline,
   onWithdraw,
+  onUnfollow,
   onOpenConversation,
 }) {
   useScrollLock(true); // background locked; only this panel scrolls
   const contentReady = useDeferredContent(340);
   const [closing, requestClose] = useSmoothClose(onClose);
+  const now = useNowTick(30000);
+  const connected = requests.filter(
+    (request) => request.status === "ACCEPTED" &&
+      (request.senderProfile.id === loggedInProfile.id || request.receiverProfile.id === loggedInProfile.id),
+  );
   const incoming = requests.filter(
     (request) => request.receiverProfile.id === loggedInProfile.id && request.status === "PENDING",
   );
@@ -3638,6 +3731,8 @@ function RequestCenter({
               onAccept={onAccept}
               onDecline={onDecline}
               onWithdraw={onWithdraw}
+              onUnfollow={onUnfollow}
+              now={now}
               onOpenConversation={onOpenConversation}
             />
           ))
@@ -3671,6 +3766,26 @@ function RequestCenter({
         )}
       </div>
 
+      {connected.length > 0 && (
+        <div className="request-center-section">
+          <h4>Connected</h4>
+          {connected.map((request) => (
+            <InterestRequestItem
+              key={request.id}
+              request={request}
+              profile={request.senderProfile.id === loggedInProfile.id ? request.receiverProfile : request.senderProfile}
+              loggedInProfile={loggedInProfile}
+              onAccept={onAccept}
+              onDecline={onDecline}
+              onWithdraw={onWithdraw}
+              onUnfollow={onUnfollow}
+              now={now}
+              onOpenConversation={onOpenConversation}
+            />
+          ))}
+        </div>
+      )}
+
       <div className="request-center-section">
         <h4>Sent by you</h4>
         {outgoing.length === 0 ? (
@@ -3685,6 +3800,8 @@ function RequestCenter({
               onAccept={onAccept}
               onDecline={onDecline}
               onWithdraw={onWithdraw}
+              onUnfollow={onUnfollow}
+              now={now}
               onOpenConversation={onOpenConversation}
             />
           ))
@@ -3703,6 +3820,8 @@ function InterestRequestItem({
   onAccept,
   onDecline,
   onWithdraw,
+  onUnfollow,
+  now,
   onOpenConversation,
 }) {
   const isReceiver = request.receiverProfile.id === loggedInProfile.id;
@@ -3718,6 +3837,11 @@ function InterestRequestItem({
         <span className={`request-status ${request.status.toLowerCase()}`}>
           {request.status}
         </span>
+        {request.createdAt && (
+          <small style={{ display: "block", opacity: 0.75, marginTop: 2 }}>
+            {isReceiver ? "Received" : "Sent"} {relativeTime(request.createdAt, now)} · {new Date(request.createdAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+          </small>
+        )}
         <div className="ss2-request-insight">
           <InsightLabel />
           <p>{matchInsight(loggedInProfile, profile, { topReasons: [] })}</p>
@@ -3764,20 +3888,16 @@ function InterestRequestItem({
           </button>
         </div>
       )}
-      {request.status === "ACCEPTED" && request.conversationId && (
-        <button
-          className="secondary-button"
-          onClick={() =>
-            onOpenConversation({
-              id: request.conversationId,
-              profileOne: request.senderProfile,
-              profileTwo: request.receiverProfile,
-              interestRequestId: request.id,
-            })
-          }
-        >
-          Chat
-        </button>
+      {request.status === "ACCEPTED" && (
+        <div className="request-actions">
+          {request.conversationId && (
+            <button className="secondary-button" onClick={() => onOpenConversation({
+              id: request.conversationId, profileOne: request.senderProfile,
+              profileTwo: request.receiverProfile, interestRequestId: request.id,
+            })}>Chat</button>
+          )}
+          <button className="secondary-button" onClick={() => onUnfollow?.(request, profile.fullName)}>Unfollow</button>
+        </div>
       )}
     </article>
   );
@@ -3789,6 +3909,7 @@ function PersonChatPopover({
   messages,
   onClose,
   onSendMessage,
+  onUnfollow,
 }) {
   useScrollLock(true); // background locked; only this chat scrolls
   const contentReady = useDeferredContent(340);
@@ -3798,6 +3919,26 @@ function PersonChatPopover({
     conversation,
     loggedInProfile.id,
   );
+  const [presence, setPresence] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    const check = () => fetch(`${API_BASE_URL}/presence/${otherProfile.id}?conversationId=${conversation.id}`)
+      .then((r) => (r.ok ? r.json() : null)).then((d) => { if (alive && d) setPresence(d); }).catch(() => {});
+    check();
+    const id = setInterval(check, 3000);
+    return () => { alive = false; clearInterval(id); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [otherProfile.id, conversation.id]);
+  const typingRef = useRef(0);
+  const signalTyping = () => {
+    const nowMs = Date.now();
+    if (nowMs - typingRef.current < 2500) return;
+    typingRef.current = nowMs;
+    fetch(`${API_BASE_URL}/presence/${loggedInProfile.id}/heartbeat`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ typingConversationId: conversation.id }),
+    }).catch(() => {});
+  };
   useEffect(() => {
     const onKey = (e) => e.key === "Escape" && requestClose();
     document.addEventListener("keydown", onKey);
@@ -3812,7 +3953,11 @@ function PersonChatPopover({
         <div>
           <p className="eyebrow">Private chat</p>
           <h3>{otherProfile.fullName}</h3>
+          <small style={{ opacity: 0.8 }}>
+            {presence?.typing ? "typing…" : presence?.online ? "online" : presence?.lastSeen ? `last seen ${relativeTime(presence.lastSeen)}` : ""}
+          </small>
         </div>
+        {onUnfollow && <button className="secondary-button" onClick={onUnfollow}>Unfollow</button>}
         <button className="assistant-close" onClick={requestClose} aria-label="Close private chat">
           Close
         </button>
@@ -3858,7 +4003,7 @@ function PersonChatPopover({
         <textarea
           autoFocus
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => { setDraft(event.target.value); if (event.target.value.trim()) signalTyping(); }}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
