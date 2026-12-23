@@ -3,6 +3,7 @@ package com.apnishadi.match;
 import com.apnishadi.ai.AiAdvisorService;
 import com.apnishadi.profile.Profile;
 import com.apnishadi.profile.ProfileRepository;
+import com.apnishadi.profile.ProfilePrivacyService;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -16,10 +17,12 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 public class MatchReportService {
 	private final ProfileRepository profileRepository;
 	private final AiAdvisorService aiAdvisorService;
+	private final ProfilePrivacyService privacy;
 
-	public MatchReportService(ProfileRepository profileRepository, AiAdvisorService aiAdvisorService) {
+	public MatchReportService(ProfileRepository profileRepository, AiAdvisorService aiAdvisorService, ProfilePrivacyService privacy) {
 		this.profileRepository = profileRepository;
 		this.aiAdvisorService = aiAdvisorService;
+		this.privacy = privacy;
 	}
 
 	public MatchReport createReport(Long profileOneId, Long profileTwoId) {
@@ -64,8 +67,8 @@ public class MatchReportService {
 		List<String> concerns = concerns(one, two);
 
 		return new MatchReport(
-				one,
-				two,
+				privacy.sanitize(one, profileOneId),
+				privacy.sanitize(two, profileOneId),
 				overallScore,
 				overallScore >= 75 ? "Medium-high" : "Medium",
 				summary(one, two, overallScore),
