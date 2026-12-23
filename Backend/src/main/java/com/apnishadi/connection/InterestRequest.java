@@ -65,6 +65,10 @@ public class InterestRequest {
 		this.status = status;
 	}
 
+	public void setCreatedAt(OffsetDateTime createdAt) {
+		this.createdAt = createdAt;
+	}
+
 	public OffsetDateTime getCreatedAt() {
 		return createdAt;
 	}

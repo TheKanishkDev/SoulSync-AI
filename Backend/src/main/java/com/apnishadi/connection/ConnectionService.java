@@ -2,6 +2,7 @@ package com.apnishadi.connection;
 
 import com.apnishadi.profile.Profile;
 import com.apnishadi.profile.ProfileRepository;
+import com.apnishadi.profile.ProfilePrivacyService;
 import com.apnishadi.push.PushService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,7 @@ public class ConnectionService {
 	private final ChatMessageRepository chatMessageRepository;
 	private final ChatMessageBroadcaster chatMessageBroadcaster;
 	private final PushService pushService;
+	private final ProfilePrivacyService privacy;
 
 	public ConnectionService(
 			ProfileRepository profileRepository,
@@ -29,7 +31,8 @@ public class ConnectionService {
 			ConversationRepository conversationRepository,
 			ChatMessageRepository chatMessageRepository,
 			ChatMessageBroadcaster chatMessageBroadcaster,
-			PushService pushService
+			PushService pushService,
+			ProfilePrivacyService privacy
 	) {
 		this.profileRepository = profileRepository;
 		this.interestRequestRepository = interestRequestRepository;
@@ -37,12 +40,13 @@ public class ConnectionService {
 		this.chatMessageRepository = chatMessageRepository;
 		this.chatMessageBroadcaster = chatMessageBroadcaster;
 		this.pushService = pushService;
+		this.privacy = privacy;
 	}
 
 	public List<InterestRequestResponse> getRequests(Long profileId, String box) {
 		String normalizedBox = box == null || box.isBlank() ? "incoming" : box.trim().toLowerCase();
 		return interestRequestRepository.findForProfile(profileId, normalizedBox).stream()
-				.map(InterestRequestResponse::from)
+				.map(r -> InterestRequestResponse.from(r, privacy, profileId))
 				.toList();
 	}
 
@@ -58,14 +62,30 @@ public class ConnectionService {
 		List<InterestRequest> existingRequests =
 				interestRequestRepository.findBetweenProfiles(sender.getId(), receiver.getId());
 		if (!existingRequests.isEmpty()) {
-			return InterestRequestResponse.from(existingRequests.getFirst());
+			InterestRequest existing = existingRequests.getFirst();
+			if (existing.getStatus() != InterestRequestStatus.DECLINED) {
+				return InterestRequestResponse.from(existing, privacy, sender.getId());
+			}
+			// Declined earlier: allow reaching out again by resetting the same
+			// record to a fresh pending request in the new direction.
+			existing.setSenderProfile(sender);
+			existing.setReceiverProfile(receiver);
+			existing.setStatus(InterestRequestStatus.PENDING);
+			existing.setCreatedAt(OffsetDateTime.now());
+			existing.setRespondedAt(null);
+			InterestRequestResponse resent =
+					InterestRequestResponse.from(interestRequestRepository.save(existing), privacy, sender.getId());
+			safePush(receiver.getId(), displayName(sender),
+					"Sent you an interest request \uD83D\uDC9B",
+					"/#/matches/requests");
+			return resent;
 		}
 
 		InterestRequest request = new InterestRequest();
 		request.setSenderProfile(sender);
 		request.setReceiverProfile(receiver);
 		InterestRequestResponse response =
-				InterestRequestResponse.from(interestRequestRepository.save(request));
+				InterestRequestResponse.from(interestRequestRepository.save(request), privacy, sender.getId());
 		safePush(receiver.getId(), displayName(sender),
 				"Sent you an interest request \uD83D\uDC9B",
 				"/#/matches/requests");
@@ -90,7 +110,7 @@ public class ConnectionService {
 					"Accepted your interest \u2014 your private chat is open \uD83D\uDC9B",
 					"/#/matches/chat/" + conversation.getId());
 		}
-		return ConversationResponse.from(conversation);
+		return ConversationResponse.from(conversation, privacy, receiverProfileId);
 	}
 
 	@Transactional
@@ -101,12 +121,12 @@ public class ConnectionService {
 		}
 		request.setStatus(InterestRequestStatus.DECLINED);
 		request.setRespondedAt(OffsetDateTime.now());
-		return InterestRequestResponse.from(interestRequestRepository.save(request));
+		return InterestRequestResponse.from(interestRequestRepository.save(request), privacy, receiverProfileId);
 	}
 
 	public List<ConversationResponse> getConversations(Long profileId) {
 		return conversationRepository.findForProfile(profileId).stream()
-				.map(ConversationResponse::from)
+				.map(c -> ConversationResponse.from(c, privacy, profileId))
 				.toList();
 	}
 
