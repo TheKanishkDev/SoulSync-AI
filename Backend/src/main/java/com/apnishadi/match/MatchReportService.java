@@ -47,6 +47,16 @@ public class MatchReportService {
 	public MatchReport createCalculatedReport(Long profileOneId, Long profileTwoId) {
 		Profile one = getProfile(profileOneId);
 		Profile two = getProfile(profileTwoId);
+		MatchReport report = calculatedReport(one, two);
+		var ctx = privacy.prepare(profileOneId, List.of(one, two));
+		return new MatchReport(
+				privacy.sanitize(one, ctx), privacy.sanitize(two, ctx),
+				report.overallScore(), report.confidence(), report.summary(),
+				report.statistics(), report.strengths(), report.concerns(),
+				report.questionsToAsk(), report.recommendation(), null, report.disclaimer());
+	}
+
+	private MatchReport calculatedReport(Profile one, Profile two) {
 
 		List<CompatibilityScore> scores = List.of(
 				score("Location", locationScore(one, two), locationReason(one, two)),
@@ -67,8 +77,8 @@ public class MatchReportService {
 		List<String> concerns = concerns(one, two);
 
 		return new MatchReport(
-				privacy.sanitize(one, profileOneId),
-				privacy.sanitize(two, profileOneId),
+				one,
+				two,
 				overallScore,
 				overallScore >= 75 ? "Medium-high" : "Medium",
 				summary(one, two, overallScore),
@@ -83,19 +93,30 @@ public class MatchReportService {
 	}
 
 	public List<MatchCandidate> getMatchesForProfile(Long profileId) {
-		Profile profileForMatching = getProfile(profileId);
-
-		return profileRepository.findAll().stream()
+		// Batch: one findAll + one privacy prepare for the whole deck.
+		// Previously each candidate re-fetched both profiles and ran 4
+		// privacy queries (~6 DB round-trips x N), taking ~60s live.
+		List<Profile> all = profileRepository.findAll();
+		Profile profileForMatching = all.stream()
+				.filter(profile -> profile.getId().equals(profileId))
+				.findFirst()
+				.orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Profile not found"));
+		List<Profile> candidates = all.stream()
 				.filter(profile -> !profile.getId().equals(profileId))
 				.filter(profile -> isOppositeGender(profileForMatching, profile))
-				.map(profile -> createCalculatedReport(profileId, profile.getId()))
-				.map(report -> new MatchCandidate(
-						report.profileTwo(),
-						report.overallScore(),
-						report.confidence(),
-						topReasons(report),
-						report.recommendation()
-				))
+				.toList();
+		var ctx = privacy.prepare(profileId, candidates);
+		return candidates.stream()
+				.map(profile -> {
+					MatchReport report = calculatedReport(profileForMatching, profile);
+					return new MatchCandidate(
+							privacy.sanitize(profile, ctx),
+							report.overallScore(),
+							report.confidence(),
+							topReasons(report),
+							report.recommendation()
+					);
+				})
 				.sorted(Comparator.comparingInt(MatchCandidate::overallScore).reversed())
 				.toList();
 	}
