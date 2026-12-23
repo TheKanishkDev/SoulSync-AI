@@ -51,8 +51,9 @@ public class ProfileController {
 			@RequestParam(required = false) String gender,
 			@RequestParam(required = false) Long viewerId
 	) {
-		return profileRepository.search(blankToNull(city), blankToNull(religion), blankToNull(gender))
-				.stream().map(p -> privacy.sanitize(p, viewerId)).toList();
+		var found = profileRepository.search(blankToNull(city), blankToNull(religion), blankToNull(gender));
+		var ctx = privacy.prepare(viewerId, found);
+		return found.stream().map(p -> privacy.sanitize(p, ctx)).toList();
 	}
 
 	@GetMapping("/{id}")
