@@ -1130,6 +1130,27 @@ if (selectedImage) {
     }
   }
 
+  async function withdrawInterest(request) {
+    if (!request?.id) return;
+    const name = request.receiverProfile?.fullName || "this person";
+    if (!window.confirm(`Unsend your interest to ${name}? They will no longer see this request.`)) return;
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/interest-requests/${request.id}/withdraw`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ profileId: Number(loggedInProfileId) }),
+        },
+      );
+      if (!response.ok) throw new Error("Withdraw failed");
+      setInterestRequests((current) => current.filter((r) => r.id !== request.id));
+      setStatus(`Interest to ${name} unsent. You can connect again anytime.`);
+    } catch {
+      setStatus("That interest could not be unsent just now. Please try again in a moment.");
+    }
+  }
+
   async function fetchConversationMessages(conversationId) {
     fetchedConversationIdRef.current = conversationId;
     try {
@@ -1327,6 +1348,7 @@ if (selectedImage) {
           onClose={() => closeViaHistory("/requests", () => setIsRequestCenterOpen(false))}
           onAccept={acceptInterest}
           onDecline={declineInterest}
+          onWithdraw={withdrawInterest}
           onOpenConversation={openConversation}
         />
       )}
@@ -1362,6 +1384,7 @@ if (selectedImage) {
           onReport={() => createReport(selectedProfile.id)}
           onSendAiMessage={sendAiMessage}
           onSendInterest={() => sendInterest(selectedProfile.id)}
+          onWithdraw={withdrawInterest}
           onOpenConversation={openConversation}
         />
       ) : (
@@ -1383,6 +1406,7 @@ if (selectedImage) {
           onGoPassed={openPassed}
           onEditProfile={() => setIsProfileModalOpen(true)}
           onSendInterest={sendInterest}
+          onWithdraw={withdrawInterest}
           onOpenConversation={openConversation}
         />
       )}
@@ -1462,6 +1486,7 @@ if (selectedImage) {
           onOpenProfile={(id) => { setIsLikedOpen(false); openProfile(id); }}
           onReport={(matchId) => { setIsLikedOpen(false); setSelectedProfileId(Number(matchId)); createReport(matchId); }}
           onSendInterest={sendInterest}
+          onWithdraw={withdrawInterest}
           onOpenConversation={(conversation) => { setIsLikedOpen(false); openConversation(conversation); }}
         />
       )}
@@ -1477,6 +1502,7 @@ if (selectedImage) {
           onOpenProfile={(id) => { setIsPassedOpen(false); openProfile(id); }}
           onReport={(matchId) => { setIsPassedOpen(false); setSelectedProfileId(Number(matchId)); createReport(matchId); }}
           onSendInterest={sendInterest}
+          onWithdraw={withdrawInterest}
           onOpenConversation={(conversation) => { setIsPassedOpen(false); openConversation(conversation); }}
         />
       )}
@@ -2414,7 +2440,7 @@ function JourneyPanel({ profile, matches, likedCount, pendingIncoming, conversat
    (origin: "left" | "right" | "center" — CSS in soulsync2.css).
    Backdrop blur, close X, Escape, outside click, scroll lock;
    phone = bottom sheet (CSS). */
-function SwipeListModal({ kind = "liked", origin = "center", profile, matches, allProfiles = [], requests = [], conversations = [], onClose, onOpenProfile, onReport, onSendInterest, onOpenConversation }) {
+function SwipeListModal({ kind = "liked", origin = "center", profile, matches, allProfiles = [], requests = [], conversations = [], onClose, onOpenProfile, onReport, onSendInterest, onWithdraw, onOpenConversation }) {
   useScrollLock(true); // background locked; only this popup scrolls
   const isPassedList = kind === "passed";
   const { likedIds } = useLiked(profile.id);
@@ -2524,6 +2550,7 @@ function SwipeListModal({ kind = "liked", origin = "center", profile, matches, a
                   ? removePassed(match.profile.id, profile.id) // bring them back to the deck
                   : addPassed(match.profile.id, profile.id))} // move Liked -> Passed
                 onSendInterest={() => { addLiked(match.profile.id, profile.id); onSendInterest?.(match.profile.id); }}
+                onWithdraw={onWithdraw}
                 onOpenConversation={onOpenConversation}
               />
             ))}
@@ -2535,7 +2562,7 @@ function SwipeListModal({ kind = "liked", origin = "center", profile, matches, a
   );
 }
 
-function Dashboard({ profile, matches, allProfiles = [], requests = [], conversations = [], onOpenRequests, status, onOpenProfile, onReport, onLogout, view = "matches", onSendInterest, onOpenConversation, onGoLiked, onGoPassed, onEditProfile }) {
+function Dashboard({ profile, matches, allProfiles = [], requests = [], conversations = [], onOpenRequests, status, onOpenProfile, onReport, onLogout, view = "matches", onSendInterest, onWithdraw, onOpenConversation, onGoLiked, onGoPassed, onEditProfile }) {
   const [filteredIds, setFilteredIds] = useState(null);
   // Passed persists per user (soulsync-passed:<id>), exactly like Liked —
   // left-swiped profiles stay out of the deck and collect in the Passed
@@ -2655,7 +2682,7 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
             likedCount={likedIds.length} passedCount={passedIds.length}
             likedProfiles={likedProfiles} passedProfiles={passedProfiles} filtersActive={!!filteredIds}
             onGoLiked={() => onGoLiked?.("right")} onGoPassed={() => onGoPassed?.("left")}
-            onOpenProfile={onOpenProfile} onReport={onReport} onPass={passProfile} onLike={likeProfile}
+            onOpenProfile={onOpenProfile} onReport={onReport} onPass={passProfile} onLike={likeProfile} onWithdraw={onWithdraw}
             onOpenConversation={onOpenConversation} canUndo={deckHistory.length > 0} onUndo={undoDeck} onRestart={restartDeck} />
         ) : (
           <>
@@ -2674,6 +2701,7 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
                   conversation={conversationBetween(conversations, profile.id, match.profile.id)}
                   onPass={() => passProfile(match.profile.id)}
                   onSendInterest={() => onSendInterest?.(match.profile.id)}
+                  onWithdraw={onWithdraw}
                   onOpenConversation={onOpenConversation}
                 />
               ))}
@@ -2702,7 +2730,7 @@ function SiteFooter() {
   );
 }
 
-function SwipeDeck({ matches, total, me, requests, conversations, likedCount = 0, passedCount = 0, likedProfiles = [], passedProfiles = [], filtersActive = false, onGoLiked, onGoPassed, onOpenProfile, onReport, onPass, onLike, onOpenConversation, canUndo, onUndo, onRestart }) {
+function SwipeDeck({ matches, total, me, requests, conversations, likedCount = 0, passedCount = 0, likedProfiles = [], passedProfiles = [], filtersActive = false, onGoLiked, onGoPassed, onOpenProfile, onReport, onPass, onLike, onWithdraw, onOpenConversation, canUndo, onUndo, onRestart }) {
   // Drag lives in refs + direct DOM transform: React state here meant stale
   // dx on pointer-up and a re-render per mousemove, so real mouse drags
   // felt stuck / never crossed the threshold.
@@ -2951,6 +2979,8 @@ function SwipeDeck({ matches, total, me, requests, conversations, likedCount = 0
         <button type="button" className="ss2-deck-btn small" onClick={() => onReport(profile.id)} aria-label={`Ask AI about ${profile.fullName}`}><Sparkles size={20} /><span>AI</span></button>
         {conversation ? (
           <button type="button" className="ss2-deck-btn connect" onClick={() => onOpenConversation?.(conversation)} aria-label={`Chat with ${profile.fullName}`}><MessageCircle size={26} /><span>Chat</span></button>
+        ) : request?.status === "PENDING" && Number(request.senderProfile?.id) === Number(me.id) ? (
+          <button type="button" className="ss2-deck-btn connect sent" onClick={() => onWithdraw?.(request)} aria-label={`Unsend interest to ${profile.fullName}`}><Check size={26} /><span>Unsend</span></button>
         ) : request?.status === "PENDING" ? (
           <button type="button" className="ss2-deck-btn connect sent" onClick={() => fly(1)} aria-label="Interest sent, next profile"><Check size={26} /><span>Sent</span></button>
         ) : (
@@ -2981,7 +3011,7 @@ function SwipeDeck({ matches, total, me, requests, conversations, likedCount = 0
   );
 }
 
-function MatchCard({ match, me, onOpenProfile, onReport, request, conversation, onPass, onSendInterest, onOpenConversation }) {
+function MatchCard({ match, me, onOpenProfile, onReport, request, conversation, onPass, onSendInterest, onWithdraw, onOpenConversation }) {
   const profile = match.profile;
   const shared = sharedSignals(me, profile);
 
@@ -3004,6 +3034,8 @@ function MatchCard({ match, me, onOpenProfile, onReport, request, conversation, 
         <LikeButton profileId={profile.id} ownerId={me.id} label={false} />
         {conversation ? (
           <button type="button" className="app-action chat" onClick={() => onOpenConversation?.(conversation)} aria-label={`Chat with ${profile.fullName}`}><MessageCircle size={24} /></button>
+        ) : request?.status === "PENDING" && Number(request.senderProfile?.id) === Number(me.id) ? (
+          <button type="button" className="app-action interest sent" onClick={() => onWithdraw?.(request)} aria-label={`Unsend interest to ${profile.fullName}`} title="Unsend interest"><Check size={24} /></button>
         ) : request?.status === "PENDING" ? (
           <button type="button" className="app-action interest sent" disabled aria-label="Interest sent"><Check size={24} /></button>
         ) : (
@@ -3046,6 +3078,10 @@ function MatchCard({ match, me, onOpenProfile, onReport, request, conversation, 
           {conversation ? (
             <button type="button" className="primary-button small mobile-interest-btn" onClick={() => onOpenConversation?.(conversation)} aria-label={`Chat with ${profile.fullName}`}>
               Chat now
+            </button>
+          ) : request?.status === "PENDING" && Number(request.senderProfile?.id) === Number(me.id) ? (
+            <button type="button" className="secondary-button small mobile-interest-btn" onClick={() => onWithdraw?.(request)} aria-label={`Unsend interest to ${profile.fullName}`}>
+              Interest sent ✓ · Unsend
             </button>
           ) : request?.status === "PENDING" ? (
             <button type="button" className="primary-button small mobile-interest-btn" disabled>
@@ -3102,6 +3138,7 @@ function ProfileDetail({
   onReport,
   onSendAiMessage,
   onSendInterest,
+  onWithdraw,
   onOpenConversation,
 }) {
   return (
@@ -3168,7 +3205,9 @@ function ProfileDetail({
             <ConnectionActions
               request={request}
               conversation={conversation}
+              loggedInProfile={loggedInProfile}
               onSendInterest={onSendInterest}
+              onWithdraw={onWithdraw}
               onOpenConversation={onOpenConversation}
             />
             <LikeButton profileId={profile.id} ownerId={loggedInProfile.id} />
@@ -3265,6 +3304,8 @@ function ProfileDetail({
       <div className="detail-sticky-actions">
         {conversation ? (
           <button type="button" className="primary-button" onClick={() => onOpenConversation(conversation)}><MessageCircle size={18} /> Chat</button>
+        ) : request?.status === "PENDING" && Number(request.senderProfile?.id) === Number(loggedInProfile.id) ? (
+          <button type="button" className="secondary-button" onClick={() => onWithdraw?.(request)} aria-label={`Unsend interest to ${profile.fullName}`}><Check size={18} /> Interest sent · Unsend</button>
         ) : request?.status === "PENDING" ? (
           <button type="button" className="primary-button" disabled><Check size={18} /> Interest sent</button>
         ) : (
@@ -3298,7 +3339,9 @@ function ProfileDetail({
 function ConnectionActions({
   request,
   conversation,
+  loggedInProfile,
   onSendInterest,
+  onWithdraw,
   onOpenConversation,
 }) {
   if (conversation) {
@@ -3313,10 +3356,16 @@ function ConnectionActions({
   }
 
   if (request?.status === "PENDING") {
+    const mine = Number(request.senderProfile?.id) === Number(loggedInProfile?.id);
     return (
-      <p className="connection-note">
-        Interest request is pending. Private chat unlocks after acceptance.
-      </p>
+      <div className="connection-note">
+        <p>Interest request is pending. Private chat unlocks after acceptance.</p>
+        {mine && (
+          <button type="button" className="secondary-button" onClick={() => onWithdraw?.(request)}>
+            Unsend interest
+          </button>
+        )}
+      </div>
     );
   }
 
@@ -3467,6 +3516,7 @@ function RequestCenter({
   onClose,
   onAccept,
   onDecline,
+  onWithdraw,
   onOpenConversation,
 }) {
   useScrollLock(true); // background locked; only this panel scrolls
@@ -3507,6 +3557,7 @@ function RequestCenter({
               loggedInProfile={loggedInProfile}
               onAccept={onAccept}
               onDecline={onDecline}
+              onWithdraw={onWithdraw}
               onOpenConversation={onOpenConversation}
             />
           ))
@@ -3553,6 +3604,7 @@ function RequestCenter({
               loggedInProfile={loggedInProfile}
               onAccept={onAccept}
               onDecline={onDecline}
+              onWithdraw={onWithdraw}
               onOpenConversation={onOpenConversation}
             />
           ))
@@ -3570,6 +3622,7 @@ function InterestRequestItem({
   loggedInProfile,
   onAccept,
   onDecline,
+  onWithdraw,
   onOpenConversation,
 }) {
   const isReceiver = request.receiverProfile.id === loggedInProfile.id;
@@ -3617,6 +3670,17 @@ function InterestRequestItem({
             aria-label={`Not now for ${profile.fullName}`}
           >
             Not now
+          </button>
+        </div>
+      )}
+      {request.status === "PENDING" && !isReceiver && (
+        <div className="request-actions">
+          <button
+            className="secondary-button"
+            onClick={() => onWithdraw?.(request)}
+            aria-label={`Unsend interest to ${profile.fullName}`}
+          >
+            Unsend
           </button>
         </div>
       )}
