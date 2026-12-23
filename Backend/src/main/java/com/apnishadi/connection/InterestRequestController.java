@@ -1,6 +1,7 @@
 package com.apnishadi.connection;
 
 import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -39,6 +40,15 @@ public class InterestRequestController {
 			@Valid @RequestBody RespondToInterestRequest command
 	) {
 		return connectionService.acceptRequest(requestId, command.profileId());
+	}
+
+	@PostMapping("/{requestId}/withdraw")
+	public ResponseEntity<Void> withdrawRequest(
+			@PathVariable Long requestId,
+			@Valid @RequestBody RespondToInterestRequest command
+	) {
+		connectionService.withdrawRequest(requestId, command.profileId());
+		return ResponseEntity.noContent().build();
 	}
 
 	@PostMapping("/{requestId}/decline")

@@ -124,6 +124,20 @@ public class ConnectionService {
 		return InterestRequestResponse.from(interestRequestRepository.save(request), privacy, receiverProfileId);
 	}
 
+	@Transactional
+	public void withdrawRequest(Long requestId, Long senderProfileId) {
+		InterestRequest request = getRequest(requestId);
+		if (!request.getSenderProfile().getId().equals(senderProfileId)) {
+			throw new ResponseStatusException(FORBIDDEN, "Only the sender can withdraw this request");
+		}
+		if (request.getStatus() != InterestRequestStatus.PENDING) {
+			throw new ResponseStatusException(BAD_REQUEST, "Only a pending request can be withdrawn");
+		}
+		// Unsend: delete the pending record entirely so the receiver no
+		// longer sees it and the sender can send a fresh request later.
+		interestRequestRepository.delete(request);
+	}
+
 	public List<ConversationResponse> getConversations(Long profileId) {
 		return conversationRepository.findForProfile(profileId).stream()
 				.map(c -> ConversationResponse.from(c, privacy, profileId))
