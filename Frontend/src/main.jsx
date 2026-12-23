@@ -529,6 +529,13 @@ function App() {
   const [alignedName, setAlignedName] = useState(null); // SoulsAligned overlay
   const knownIncomingRequestIds = useRef(new Set());
   const didLoadRequests = useRef(false);
+  // Real-time mutation guards: local optimistic state is authoritative.
+  // Polling must never resurrect an unsent request or drop a just-sent one.
+  const requestFetchSeq = useRef(0);
+  const requestMutationAt = useRef(0);
+  const withdrawnRequestIds = useRef(new Map()); // id -> timestamp (tombstones)
+  const inFlightSends = useRef(new Set()); // receiverProfileIds being sent
+  const inFlightWithdraws = useRef(new Set());
   const loggedInProfileIdRef = useRef(restoredProfileId);
   loggedInProfileIdRef.current = loggedInProfileId;
   const applyingRouteUntilRef = useRef(0);
@@ -1027,19 +1034,39 @@ if (selectedImage) {
   }
 
   async function fetchRequests(profileId) {
+    const seq = ++requestFetchSeq.current;
+    const startedAt = Date.now();
     try {
       const response = await fetch(
         `${API_BASE_URL}/interest-requests?profileId=${profileId}&box=all`,
       );
-      if (!response.ok) {
-        throw new Error("Requests API unavailable");
-      }
+      if (!response.ok) throw new Error("Requests API unavailable");
       const apiRequests = await response.json();
-      const decoratedRequests = apiRequests.map(withPhotosOnRequest);
+      // A newer fetch already landed, or a local mutation happened while
+      // this poll was in flight: this snapshot may be stale (it can
+      // resurrect an unsent request / drop a just-sent one). Skip it;
+      // the next poll reconciles from the server.
+      if (seq !== requestFetchSeq.current) return;
+      if (requestMutationAt.current > startedAt) return;
+      const now = Date.now();
+      for (const [id, at] of withdrawnRequestIds.current) {
+        if (now - at > 60000) withdrawnRequestIds.current.delete(id);
+      }
+      const decoratedRequests = apiRequests
+        .map(withPhotosOnRequest)
+        .filter((r) => !withdrawnRequestIds.current.has(r.id));
       notifyAboutNewIncomingRequests(decoratedRequests, profileId);
-      setInterestRequests(decoratedRequests);
+      setInterestRequests((current) => {
+        // Preserve optimistic (temp-id) requests the server hasn't echoed yet.
+        const optimistic = current.filter(
+          (r) => r.id < 0 && !decoratedRequests.some(
+            (s) => s.senderProfile.id === r.senderProfile.id && s.receiverProfile.id === r.receiverProfile.id && s.status === "PENDING",
+          ),
+        );
+        return [...optimistic, ...decoratedRequests];
+      });
     } catch {
-      setInterestRequests([]);
+      // Keep current state on transient failure — never blank the list.
     }
   }
 
@@ -1048,38 +1075,53 @@ if (selectedImage) {
       const response = await fetch(
         `${API_BASE_URL}/conversations?profileId=${profileId}`,
       );
-      if (!response.ok) {
-        throw new Error("Conversations API unavailable");
-      }
+      if (!response.ok) throw new Error("Conversations API unavailable");
       const apiConversations = await response.json();
       setConversations(apiConversations.map(withPhotosOnConversation));
     } catch {
-      setConversations([]);
+      // Keep current conversations on transient failure.
     }
   }
 
   async function sendInterest(receiverProfileId) {
-    addLiked(receiverProfileId, loggedInProfileId); // connect = like, deduped per user
+    const receiverId = Number(receiverProfileId);
+    const senderId = Number(loggedInProfileId);
+    if (!receiverId || !senderId || receiverId === senderId) return;
+    if (inFlightSends.current.has(receiverId)) return; // double-tap / swipe+button guard
+    const existing = interestRequests.find(
+      (r) => ((r.senderProfile.id === senderId && r.receiverProfile.id === receiverId) ||
+              (r.senderProfile.id === receiverId && r.receiverProfile.id === senderId)) &&
+             (r.status === "PENDING" || r.status === "ACCEPTED"),
+    );
+    if (existing) return;
+    inFlightSends.current.add(receiverId);
+    addLiked(receiverId, loggedInProfileId);
+    const receiver = profiles.find((c) => c.id === receiverId) || { id: receiverId, fullName: "them" };
+    const sender = profiles.find((c) => c.id === senderId) || { id: senderId, fullName: "" };
+    const tempId = -Date.now();
+    const optimistic = { id: tempId, status: "PENDING", senderProfile: sender, receiverProfile: receiver, createdAt: new Date().toISOString(), optimistic: true };
+    requestMutationAt.current = Date.now();
+    // Instant UI: Sent state + Souls Aligned immediately, server confirms behind.
+    setInterestRequests((current) => [optimistic, ...current.filter((r) => !(r.senderProfile.id === senderId && r.receiverProfile.id === receiverId))]);
+    setStatus(`Interest sent to ${receiver.fullName}`);
+    setAlignedName(receiver.fullName);
     try {
       const response = await fetch(`${API_BASE_URL}/interest-requests`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          senderProfileId: Number(loggedInProfileId),
-          receiverProfileId: Number(receiverProfileId),
-        }),
+        body: JSON.stringify({ senderProfileId: senderId, receiverProfileId: receiverId }),
       });
-      if (!response.ok) {
-        throw new Error("Interest request failed");
-      }
+      if (!response.ok) throw new Error("Interest request failed");
       const request = withPhotosOnRequest(await response.json());
-      setInterestRequests((currentRequests) =>
-        upsertInterestRequest(currentRequests, request),
-      );
-      setStatus(`Interest sent to ${request.receiverProfile.fullName}`);
-      setAlignedName(request.receiverProfile.fullName);
+      requestMutationAt.current = Date.now();
+      setInterestRequests((current) => upsertInterestRequest(current.filter((r) => r.id !== tempId), request));
     } catch (error) {
+      requestMutationAt.current = Date.now();
+      setInterestRequests((current) => current.filter((r) => r.id !== tempId));
+      setAlignedName(null);
       setStatus("That interest could not be sent just now. Please try again in a moment.");
+    } finally {
+      inFlightSends.current.delete(receiverId);
     }
   }
 
@@ -1108,6 +1150,8 @@ if (selectedImage) {
   }
 
   async function declineInterest(requestId) {
+    requestMutationAt.current = Date.now();
+    setInterestRequests((current) => current.map((r) => r.id === requestId ? { ...r, status: "DECLINED" } : r));
     try {
       const response = await fetch(
         `${API_BASE_URL}/interest-requests/${requestId}/decline`,
@@ -1131,23 +1175,30 @@ if (selectedImage) {
   }
 
   async function withdrawInterest(request) {
-    if (!request?.id) return;
+    if (!request?.id || request.id < 0) return; // still sending; wait for server id
+    if (inFlightWithdraws.current.has(request.id)) return;
     const name = request.receiverProfile?.fullName || "this person";
     if (!window.confirm(`Unsend your interest to ${name}? They will no longer see this request.`)) return;
+    inFlightWithdraws.current.add(request.id);
+    // Instant unsend + tombstone so an in-flight poll cannot resurrect it.
+    withdrawnRequestIds.current.set(request.id, Date.now());
+    requestMutationAt.current = Date.now();
+    setInterestRequests((current) => current.filter((r) => r.id !== request.id));
+    setStatus(`Interest to ${name} unsent. You can connect again anytime.`);
     try {
       const response = await fetch(
         `${API_BASE_URL}/interest-requests/${request.id}/withdraw`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ profileId: Number(loggedInProfileId) }),
-        },
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ profileId: Number(loggedInProfileId) }) },
       );
       if (!response.ok) throw new Error("Withdraw failed");
-      setInterestRequests((current) => current.filter((r) => r.id !== request.id));
-      setStatus(`Interest to ${name} unsent. You can connect again anytime.`);
+      requestMutationAt.current = Date.now();
     } catch {
+      withdrawnRequestIds.current.delete(request.id);
+      requestMutationAt.current = Date.now();
+      setInterestRequests((current) => upsertInterestRequest(current, request));
       setStatus("That interest could not be unsent just now. Please try again in a moment.");
+    } finally {
+      inFlightWithdraws.current.delete(request.id);
     }
   }
 

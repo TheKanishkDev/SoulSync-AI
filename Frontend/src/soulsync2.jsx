@@ -866,7 +866,7 @@ export function SoulsAligned({ open, name, onDone }) {
     if (!open) return undefined;
     doneRef.current = false;
     setReduced(prefersReducedMotion());
-    const timer = window.setTimeout(dismiss, 2200);
+    const timer = window.setTimeout(dismiss, 3400);
     const onKeyDown = (event) => {
       if (event.key === "Escape") dismiss();
     };
