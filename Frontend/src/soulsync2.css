@@ -30,8 +30,6 @@
      .ss2-compat / .ss2-compat-row / .ss2-compat-label / .ss2-compat-track /
        .ss2-compat-fill / .ss2-compat-value / .ss2-compat-score
                                  fill: style="--ss2-compat-value:.82" (0–1)
-     .ss2-souls-aligned > .ss2-souls-aligned-card /
-       .ss2-souls-aligned-avatars / -title / -text / -actions   overlay
      .ss2-starters > .ss2-starter (+ .ss2-starter-title / -desc)
      .ss2-onboarding / .ss2-onboarding-progress >
        .ss2-onboarding-progress-fill (style="--ss2-progress:.4") /
@@ -899,26 +897,7 @@ html[data-theme="light"] .ss2-network canvas{opacity:.38}
 .ss2-compat-value{color:var(--ss2-ivory);font-weight:800;text-align:right;
   font-variant-numeric:tabular-nums}
 
-/* souls aligned — match celebration overlay */
-.ss2-souls-aligned{
-  position:fixed;inset:0;z-index:320;display:grid;place-items:center;
-  padding:1.25rem;background:var(--ss2-backdrop)}
-.ss2-souls-aligned-card{
-  width:min(26rem,100%);text-align:center;
-  background:var(--ss2-raised);border:1px solid var(--ss2-line-strong);
-  border-radius:var(--ss2-r-xl);box-shadow:var(--ss2-shadow-lg);
-  padding:2.25rem 1.75rem;display:grid;gap:.9rem;justify-items:center;
-  animation:ss2-rise var(--ss2-dur-slow) var(--ss2-ease) backwards}
 @keyframes ss2-rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
-.ss2-souls-aligned-avatars{display:flex;justify-content:center}
-.ss2-souls-aligned-avatars img{
-  width:5.2rem;height:5.2rem;border-radius:var(--ss2-r-pill);object-fit:cover;
-  border:3px solid var(--ss2-raised);box-shadow:var(--ss2-shadow-md)}
-.ss2-souls-aligned-avatars img+img{margin-left:-1.1rem}
-.ss2-souls-aligned-title{font-size:1.9rem;letter-spacing:-.03em;line-height:1.1}
-.ss2-souls-aligned-title .ss2-hero-serif{color:var(--ss2-rose)}
-.ss2-souls-aligned-text{color:var(--ss2-muted);line-height:1.6;max-width:20rem}
-.ss2-souls-aligned-actions{display:flex;gap:.7rem;flex-wrap:wrap;justify-content:center;margin-top:.5rem}
 
 /* conversation starters */
 .ss2-starters{display:grid;gap:.65rem}
@@ -1071,7 +1050,6 @@ html[data-theme="light"] .ss2-network canvas{opacity:.38}
   .ss2-hero-actions .ss2-btn,.ss2-hero-actions .primary-button,
   .ss2-hero-actions .secondary-button{flex:1 1 100%}
   .ss2-today-grid{grid-template-columns:1fr}
-  .ss2-souls-aligned-card{padding:1.9rem 1.35rem}
   .ss2-onboarding-chip{min-height:2.9rem;padding:0 1.05rem}
   .ss2-onboarding-actions .ss2-btn-primary,
   .ss2-onboarding-actions .primary-button{flex:1}
@@ -1098,7 +1076,7 @@ html[data-theme="light"] .ss2-network canvas{opacity:.38}
    Covers the ACTUAL class contract emitted by src/soulsync2.jsx, which differs
    from the ss2- contract sketched at the top of this file:
      ss2-compat-fill uses inline width (not --ss2-compat-value scaleX)
-     ss2-onboard-* (not ss2-onboarding-*), ss2-aligned-* (not ss2-souls-aligned-*)
+     ss2-onboard-* (not ss2-onboarding-*), 
      ss2-starter-use / -text / -icon, ss2-theme-icon--sun/--moon + ss2-theme-text
      ss2-thought-*, ss2-insight-label-icon/-text, ss2-compat-head/-why/-level/...
    Plus the ss2- integration classes used by main.jsx markup.
@@ -1185,56 +1163,7 @@ html[data-theme="light"] .login-visual .ss2-network canvas{opacity:.34}
 .ss2-compat-why-text{margin:0;color:var(--ss2-text);line-height:1.6;font-size:.95rem}
 .ss2-compat-note{margin:0;color:var(--ss2-faint);font-size:.78rem;line-height:1.5}
 
-/* ------------------------------------------------------------- souls aligned */
-.ss2-aligned-overlay{position:fixed;inset:0;z-index:500;display:grid;
-  place-items:center;padding:1.25rem;background:var(--ss2-backdrop);
-  animation:ss2-aligned-fade 320ms var(--ss2-ease) backwards}
 @keyframes ss2-aligned-fade{from{opacity:0}to{opacity:1}}
-.ss2-aligned-card{position:relative;width:min(26rem,100%);text-align:center;
-  background:var(--ss2-raised);border:1px solid var(--ss2-line-strong);
-  border-radius:var(--ss2-r-xl);box-shadow:var(--ss2-shadow-lg);
-  padding:2.4rem 1.9rem 2.1rem;display:grid;gap:.65rem;justify-items:center;
-  outline:none;animation:ss2-rise var(--ss2-dur-slow) var(--ss2-ease) backwards}
-.ss2-aligned-close{position:absolute;top:.8rem;right:.8rem;width:2.75rem;height:2.75rem;
-  border-radius:var(--ss2-r-pill);display:grid;place-items:center;cursor:pointer;
-  background:transparent;color:var(--ss2-muted);border:1px solid transparent}
-.ss2-aligned-close:hover{color:var(--ss2-ivory);border-color:var(--ss2-line)}
-.ss2-aligned-stage{position:relative;width:100%;max-width:17rem;height:4.6rem;
-  display:grid;place-items:center;margin-bottom:.4rem}
-.ss2-aligned-line{position:absolute;left:12%;right:12%;top:50%;height:1px;
-  background:linear-gradient(90deg,transparent,var(--ss2-rose),var(--ss2-peach),transparent);
-  transform-origin:center;animation:ss2-aligned-line 1.5s var(--ss2-ease) .25s backwards}
-@keyframes ss2-aligned-line{from{transform:scaleX(0);opacity:0}to{transform:scaleX(1);opacity:1}}
-.ss2-aligned-signal{position:absolute;top:50%;width:.85rem;height:.85rem;
-  border-radius:var(--ss2-r-pill);margin-top:-.425rem}
-.ss2-aligned-signal--left{left:6%;background:var(--ss2-peach);
-  box-shadow:0 0 0 .45rem var(--ss2-tint-peach);
-  animation:ss2-aligned-left 1.15s var(--ss2-ease) backwards}
-.ss2-aligned-signal--right{right:6%;background:var(--ss2-rose);
-  box-shadow:0 0 0 .45rem var(--ss2-tint-rose);
-  animation:ss2-aligned-right 1.15s var(--ss2-ease) backwards}
-@keyframes ss2-aligned-left{from{transform:translateX(-2.6rem);opacity:0}
-  35%{opacity:1}to{transform:translateX(calc(50% + 1.9rem));opacity:1}}
-@keyframes ss2-aligned-right{from{transform:translateX(2.6rem);opacity:0}
-  35%{opacity:1}to{transform:translateX(calc(-50% - 1.9rem));opacity:1}}
-.ss2-aligned-core{position:relative;z-index:1;width:3.4rem;height:3.4rem;
-  border-radius:var(--ss2-r-pill);display:grid;place-items:center;
-  background:var(--ss2-tint-rose);color:var(--ss2-rose);
-  border:1px solid var(--ss2-line-accent);
-  animation:ss2-aligned-core 1.6s var(--ss2-ease) .55s backwards}
-@keyframes ss2-aligned-core{from{transform:scale(.55);opacity:0}
-  55%{transform:scale(1.12);opacity:1}to{transform:scale(1);opacity:1}}
-.ss2-aligned-eyebrow{margin:0;font-size:.7rem;font-weight:800;letter-spacing:.2em;
-  text-transform:uppercase;color:var(--ss2-lavender)}
-.ss2-aligned-title{margin:0;font-size:clamp(1.9rem,7vw,2.5rem);font-weight:800;
-  letter-spacing:.04em;line-height:1.05;color:var(--ss2-ivory)}
-.ss2-aligned-name{margin:0;color:var(--ss2-muted);line-height:1.6;max-width:20rem}
-.ss2-aligned-overlay--reduced .ss2-aligned-card,
-.ss2-aligned-overlay--reduced .ss2-aligned-line,
-.ss2-aligned-overlay--reduced .ss2-aligned-signal,
-.ss2-aligned-overlay--reduced .ss2-aligned-core{animation:none}
-.ss2-aligned-overlay--reduced .ss2-aligned-signal--left{transform:translateX(calc(50% + 1.9rem))}
-.ss2-aligned-overlay--reduced .ss2-aligned-signal--right{transform:translateX(calc(-50% - 1.9rem))}
 
 /* ------------------------------------------------------- conversation starters */
 .ss2-starters{background:var(--ss2-surface-2);border:1px solid var(--ss2-line);
@@ -1376,8 +1305,7 @@ html[data-theme="light"] .login-visual .ss2-network canvas{opacity:.34}
 
 /* ------------------------------------------------------------ reduced motion */
 @media(prefers-reduced-motion:reduce){
-  .ss2-aligned-overlay,.ss2-aligned-card,.ss2-aligned-line,
-  .ss2-aligned-signal,.ss2-aligned-core,.ss2-onboard-body,
+  .ss2-onboard-body,
   .ss2-loading-note::before{animation:none!important}
   .ss2-compat-fill,.ss2-onboard-progress-fill{transition:none!important}
 }

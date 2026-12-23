@@ -44,7 +44,6 @@ import {
   IntelligenceNetwork,
   InsightLabel,
   CompatibilityIntelligence,
-  SoulsAligned,
   ConversationStarters,
   OnboardingSteps,
   ThemeToggle,
@@ -541,7 +540,6 @@ function App() {
   const openPassed = (origin = "left") => { setListPopupOrigin(origin); setIsLikedOpen(false); setIsPassedOpen(true); };
   const [selectedImage, setSelectedImage] = useState(null);
   const [toast, setToast] = useState(null);
-  const [alignedName, setAlignedName] = useState(null); // SoulsAligned overlay
   const knownIncomingRequestIds = useRef(new Set());
   const didLoadRequests = useRef(false);
   // Real-time mutation guards: local optimistic state is authoritative.
@@ -1156,10 +1154,11 @@ if (selectedImage) {
     const tempId = -Date.now();
     const optimistic = { id: tempId, status: "PENDING", senderProfile: sender, receiverProfile: receiver, createdAt: new Date().toISOString(), optimistic: true };
     requestMutationAt.current = Date.now();
-    // Instant UI: Sent state + Souls Aligned immediately, server confirms behind.
+    // Instant UI: Sent state immediately, server confirms behind. A one-sided
+    // like is NOT a connection, so no celebration popup here (sir removed it
+    // everywhere) — just LIKE feedback + the Sent/Unsend state.
     setInterestRequests((current) => [optimistic, ...current.filter((r) => !(r.senderProfile.id === senderId && r.receiverProfile.id === receiverId))]);
-    setStatus(`Interest sent to ${receiver.fullName}`);
-    setAlignedName(receiver.fullName);
+    setStatus(`Request sent to ${receiver.fullName} — waiting for their response.`);
     try {
       const response = await fetch(`${API_BASE_URL}/interest-requests`, {
         method: "POST",
@@ -1173,7 +1172,6 @@ if (selectedImage) {
     } catch (error) {
       requestMutationAt.current = Date.now();
       setInterestRequests((current) => current.filter((r) => r.id !== tempId));
-      setAlignedName(null);
       setStatus("That interest could not be sent just now. Please try again in a moment.");
     } finally {
       inFlightSends.current.delete(receiverId);
@@ -1206,7 +1204,6 @@ if (selectedImage) {
       fetchRequests(loggedInProfileId);
       fetchConversations(loggedInProfileId);
       setStatus("Connection accepted. Your private chat is open.");
-      setAlignedName(otherConversationProfile(conversation, Number(loggedInProfileId))?.fullName || "");
     } catch (error) {
       resolvedRequestIds.current.delete(requestId);
       if (previous) setInterestRequests((current) => upsertInterestRequest(current, previous));
@@ -1670,11 +1667,6 @@ if (selectedImage) {
         onLiked={() => openLiked("center")}
         onChats={() => setIsRequestCenterOpen(true)}
         onProfile={() => setIsProfileModalOpen(true)}
-      />
-      <SoulsAligned
-        open={Boolean(alignedName)}
-        name={alignedName || ""}
-        onDone={() => setAlignedName(null)}
       />
     </main>
   );

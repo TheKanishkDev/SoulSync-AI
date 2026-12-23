@@ -5,7 +5,6 @@ import {
   ArrowUpRight,
   Check,
   ChevronDown,
-  Heart,
   MessageCircle,
   Moon,
   Quote,
@@ -835,94 +834,6 @@ export function CompatibilityIntelligence({ score, profile, me, report, classNam
         </p>
       ) : null}
     </section>
-  );
-}
-
-/* ---------------------------- SoulsAligned --------------------------- */
-
-/**
- * Full-screen celebration overlay: two signals converge, then
- * "SOULS ALIGNED". Auto-dismisses after ~2.2s; click or Esc dismisses.
- * Reduced-motion safe (no travelling signals, same timing).
- * Props: { open, name?, onDone? }
- */
-export function SoulsAligned({ open, name, onDone }) {
-  const [reduced, setReduced] = useState(false);
-  const doneRef = useRef(false);
-  const onDoneRef = useRef(onDone);
-  const cardRef = useRef(null);
-
-  useEffect(() => {
-    onDoneRef.current = onDone;
-  }, [onDone]);
-
-  const dismiss = useCallback(() => {
-    if (doneRef.current) return;
-    doneRef.current = true;
-    if (typeof onDoneRef.current === "function") onDoneRef.current();
-  }, []);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    doneRef.current = false;
-    setReduced(prefersReducedMotion());
-    const timer = window.setTimeout(dismiss, 3400);
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") dismiss();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    if (cardRef.current) cardRef.current.focus({ preventScroll: true });
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open, dismiss]);
-
-  if (!open) return null;
-
-  const displayName = firstName(name);
-
-  return (
-    <div
-      className={`ss2-aligned-overlay${reduced ? " ss2-aligned-overlay--reduced" : ""}`}
-      role="dialog"
-      aria-modal="true"
-      aria-label={displayName ? `Souls aligned with ${displayName}` : "Souls aligned"}
-      onClick={dismiss}
-    >
-      <div
-        ref={cardRef}
-        className="ss2-aligned-card"
-        tabIndex={-1}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <button
-          type="button"
-          className="ss2-aligned-close"
-          aria-label="Dismiss"
-          onClick={dismiss}
-        >
-          <X size={18} aria-hidden="true" />
-        </button>
-
-        <div className="ss2-aligned-stage" aria-hidden="true">
-          <span className="ss2-aligned-signal ss2-aligned-signal--left" />
-          <span className="ss2-aligned-line" />
-          <span className="ss2-aligned-core">
-            <Heart size={22} aria-hidden="true" />
-          </span>
-          <span className="ss2-aligned-signal ss2-aligned-signal--right" />
-        </div>
-
-        <p className="ss2-aligned-eyebrow">A new connection</p>
-        <h2 className="ss2-aligned-title">SOULS ALIGNED</h2>
-        <p className="ss2-aligned-name">
-          {displayName
-            ? `You and ${displayName} found each other. Say hello.`
-            : "Two signals, one direction. Say hello."}
-        </p>
-      </div>
-    </div>
   );
 }
 
