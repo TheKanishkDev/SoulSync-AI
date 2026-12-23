@@ -23,7 +23,7 @@ const LS = {
   shortlist: "soulsync-shortlist", // legacy only — deleted by the swipe reset, never migrated
   liked: "soulsync-liked",
   passed: "soulsync-passed",
-  swipeReset: "soulsync-swipe-reset-v2", // one-time reset: LIKE/PASS start truly empty
+  swipeReset: "soulsync-liked-reset-v3", // one-time: stale local Liked wiped, server is source of truth
 };
 
 function lsGet(key, fallback) {
@@ -348,8 +348,8 @@ function ensureSwipeReset() {
     const stale = [];
     for (let i = 0; i < window.localStorage.length; i += 1) {
       const key = window.localStorage.key(i);
-      if (key && (key === LS.shortlist || key.startsWith(`${LS.liked}:`) || key.startsWith(`${LS.passed}:`)
-        || key === LS.liked || key === LS.passed)) stale.push(key);
+      if (key && (key === LS.shortlist || key.startsWith(`${LS.liked}:`)
+        || key === LS.liked)) stale.push(key);
     }
     stale.forEach((key) => window.localStorage.removeItem(key));
     window.localStorage.setItem(LS.swipeReset, "1");
@@ -368,13 +368,38 @@ function setLikedIds(ids, ownerId) {
   emit("soulsync-liked-change"); emit("soulsync-shortlist-change");
   return next;
 }
+
+const LIKES_API = import.meta.env.VITE_API_BASE_URL ?? "https://soulsync-ai-8hyt.onrender.com/api";
+let lastLikedMutationAt = 0;
+const numericId = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : null; };
+function pushLikeToServer(id, ownerId, liked) {
+  const owner = numericId(ownerId ?? currentOwnerId()); const target = numericId(id);
+  if (!owner || !target) return;
+  lastLikedMutationAt = Date.now();
+  fetch(`${LIKES_API}/likes/${owner}/${target}`, { method: liked ? "POST" : "DELETE" }).catch(() => {});
+}
+/* Server is source of truth: replace local list with real outgoing
+   likes. Skips while a just-tapped like is still posting (retry). */
+export async function syncLikedFromServer(ownerId) {
+  const owner = numericId(ownerId ?? currentOwnerId());
+  if (!owner) return;
+  if (Date.now() - lastLikedMutationAt < 4000) { setTimeout(() => syncLikedFromServer(owner), 4500); return; }
+  try {
+    const res = await fetch(`${LIKES_API}/likes?profileId=${owner}`, { cache: "no-store" });
+    if (!res.ok) return;
+    const ids = await res.json();
+    if (Array.isArray(ids) && Date.now() - lastLikedMutationAt >= 4000) setLikedIds(ids, owner);
+  } catch { /* keep local optimistic list offline */ }
+}
 export function addLiked(id, ownerId) {
   if (id == null || id === "") return getLikedIds(ownerId);
   removePassed(id, ownerId); // liked and passed are mutually exclusive
   const current = getLikedIds(ownerId);
+  pushLikeToServer(id, ownerId, true);
   return current.some((x) => sameId(x, id)) ? current : setLikedIds([id, ...current], ownerId);
 }
 export function removeLiked(id, ownerId) {
+  pushLikeToServer(id, ownerId, false);
   return setLikedIds(getLikedIds(ownerId).filter((x) => !sameId(x, id)), ownerId);
 }
 export function toggleLiked(id, ownerId) {
@@ -388,6 +413,7 @@ export function useLiked(ownerId) {
   useEffect(() => {
     const sync = () => setLikedIdsState(getLikedIds(owner));
     sync();
+    syncLikedFromServer(owner);
     window.addEventListener("soulsync-liked-change", sync);
     window.addEventListener("storage", sync);
     return () => { window.removeEventListener("soulsync-liked-change", sync); window.removeEventListener("storage", sync); };
