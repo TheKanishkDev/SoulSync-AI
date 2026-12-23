@@ -75,10 +75,18 @@ public class ProfileViewController {
 	/** Who viewed this profile, newest first. Deleted viewer profiles are skipped. */
 	@GetMapping("/{profileId}")
 	public List<ProfileViewResponse> viewersOf(@PathVariable Long profileId) {
-		return viewRepository.findByViewedProfileIdOrderByViewedAtDesc(profileId).stream()
-				.map(view -> profileRepository.findById(view.getViewerProfileId())
-						.map(viewer -> new ProfileViewResponse(ViewerSummary.of(privacy.sanitize(viewer, profileId)), view.getViewedAt()))
-						.orElse(null))
+		// Batch: one findAllById + one privacy prepare (was 3 queries/viewer).
+		var views = viewRepository.findByViewedProfileIdOrderByViewedAtDesc(profileId);
+		var viewers = profileRepository.findAllById(
+				views.stream().map(ProfileView::getViewerProfileId).distinct().toList());
+		var byId = viewers.stream().collect(java.util.stream.Collectors.toMap(Profile::getId, v -> v));
+		var ctx = privacy.prepare(profileId, viewers);
+		return views.stream()
+				.map(view -> {
+					Profile viewer = byId.get(view.getViewerProfileId());
+					return viewer == null ? null
+							: new ProfileViewResponse(ViewerSummary.of(privacy.sanitize(viewer, ctx)), view.getViewedAt());
+				})
 				.filter(Objects::nonNull)
 				.toList();
 	}
