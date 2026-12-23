@@ -712,7 +712,8 @@ function App() {
 
   async function fetchProfiles() {
     try {
-      const response = await fetch(`${API_BASE_URL}/profiles`);
+      const viewerId = loggedInProfileIdRef.current;
+      const response = await fetch(`${API_BASE_URL}/profiles${viewerId ? `?viewerId=${viewerId}` : ""}`);
       if (!response.ok) {
         throw new Error("Profile API unavailable");
       }
@@ -2682,7 +2683,7 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
       </section>
       <section className="feat-dashboard-tools">
         <WhoViewedMe profileId={profile.id} apiBase={API_BASE_URL} profiles={allProfiles} onOpenProfile={onOpenProfile} />
-        <PrivacyControls profile={profile} />
+        <PrivacyControls profile={profile} apiBase={API_BASE_URL} />
         <BiodataGenerator profile={profile} />
       </section>
       <SiteFooter />
@@ -3146,6 +3147,7 @@ function ProfileDetail({
               <span>{profile.community}</span>
               <span>{profile.city}</span>
               <span>{profile.annualIncome}</span>
+              {profile.phone ? <span>📞 {profile.phone}</span> : profile.phoneHidden ? <span>📞 Phone after mutual interest</span> : null}
             </div>
             <button
               className="primary-button"
@@ -3319,7 +3321,11 @@ function ConnectionActions({
   }
 
   if (request?.status === "DECLINED") {
-    return <p className="connection-note">This connection was set aside. Other people who get you are still out there.</p>;
+    return (
+      <button className="primary-button" onClick={onSendInterest}>
+        Connect
+      </button>
+    );
   }
 
   return (
@@ -4006,10 +4012,13 @@ function withPhotos(apiProfiles) {
   return apiProfiles.map((apiProfile) => withPhoto(apiProfile));
 }
 
+const HIDDEN_PHOTO_PLACEHOLDER = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="750"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a2138"/><stop offset="1" stop-color="#171221"/></linearGradient></defs><rect width="600" height="750" fill="url(#g)"/><circle cx="300" cy="300" r="90" fill="#4a3a63"/><path d="M140 750c20-130 90-190 160-190s140 60 160 190z" fill="#4a3a63"/><text x="300" y="660" text-anchor="middle" font-family="sans-serif" font-size="30" fill="#d9c9f5">Photo after mutual interest</text></svg>');
 function withPhoto(profileToDecorate) {
   return {
     ...profileToDecorate,
-    photo: profileToDecorate.photoUrl || photoForProfile(profileToDecorate),
+    photo: profileToDecorate.photoHidden
+      ? HIDDEN_PHOTO_PLACEHOLDER
+      : profileToDecorate.photoUrl || photoForProfile(profileToDecorate),
   };
 }
 

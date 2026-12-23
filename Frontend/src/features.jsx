@@ -51,7 +51,7 @@ export function hashString(str) {
   return Math.abs(h >>> 0);
 }
 const seedOf = (p) => hashString(`${p?.id ?? ""}:${p?.fullName ?? ""}:${p?.city ?? ""}`);
-export const profilePhoto = (p) => p?.photoUrl || p?.imageUrl || p?.photo || "";
+export const profilePhoto = (p) => (p?.photoHidden ? "" : p?.photoUrl || p?.imageUrl || p?.photo || "");
 const firstName = (p) => String(p?.fullName || "This profile").trim().split(/\s+/)[0];
 const esc = (v) => String(v ?? "")
   .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
@@ -128,22 +128,35 @@ export function getPrivacySettings() {
   return { ...DEFAULT_PRIVACY, ...(saved && typeof saved === "object" ? saved : {}) };
 }
 
-export function PrivacyControls({ profile, onChange }) {
-  const [settings, setSettings] = useState(getPrivacySettings);
+export function PrivacyControls({ profile, onChange, apiBase }) {
+  const [settings, setSettings] = useState(() => ({
+    ...getPrivacySettings(),
+    ...(profile?.photoVisibility ? { photoVisibility: profile.photoVisibility } : {}),
+    ...(profile?.hidePhoneUntilMutual != null ? { hidePhoneUntilMutual: profile.hidePhoneUntilMutual } : {}),
+  }));
+  const [saveState, setSaveState] = useState("");
   const update = (patch) => {
-    setSettings((prev) => {
-      const next = { ...prev, ...patch };
-      lsSet(LS.privacy, next);
-      onChange?.(next);
-      return next;
-    });
+    const next = { ...settings, ...patch };
+    setSettings(next);
+    lsSet(LS.privacy, next);
+    onChange?.(next);
+    if (apiBase && profile?.id) {
+      setSaveState("Saving…");
+      fetch(`${apiBase}/profiles/${profile.id}/privacy`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(next),
+      })
+        .then((r) => { if (!r.ok) throw new Error("save failed"); setSaveState("Saved — enforced for everyone"); })
+        .catch(() => setSaveState("Could not save — check connection and toggle again"));
+    }
   };
   const photoPublic = settings.photoVisibility === "everyone";
   return (
     <section className="feat-card" aria-label="Privacy controls">
       <p className="feat-eyebrow">Privacy</p>
       <h3>Who sees what, {profile ? firstName(profile) : "you"} decide.</h3>
-      <p>Saved on this device. Server-side enforcement connects with the account privacy API.</p>
+      <p>Enforced by the server: hidden photo and phone are never sent to people without mutual interest.</p>
       <div className="feat-toggle-row">
         <div className="feat-toggle-copy">
           <strong>{photoPublic ? "Photos visible to everyone" : "Photos only after mutual interest"}</strong>
@@ -166,7 +179,7 @@ export function PrivacyControls({ profile, onChange }) {
           className="feat-switch" aria-label="Hide phone number until mutual interest"
           onClick={() => update({ hidePhoneUntilMutual: !settings.hidePhoneUntilMutual })} />
       </div>
-      <span className="feat-demo-note"><Lock size={12} /> Saved on this device</span>
+      <span className="feat-demo-note"><Lock size={12} /> {saveState || "Saved to your account"}</span>
     </section>
   );
 }
