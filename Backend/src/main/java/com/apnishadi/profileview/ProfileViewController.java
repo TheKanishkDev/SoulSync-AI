@@ -2,6 +2,7 @@ package com.apnishadi.profileview;
 
 import com.apnishadi.profile.Profile;
 import com.apnishadi.profile.ProfileRepository;
+import com.apnishadi.profile.ProfilePrivacyService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import org.slf4j.Logger;
@@ -31,10 +32,12 @@ public class ProfileViewController {
 	private static final Logger log = LoggerFactory.getLogger(ProfileViewController.class);
 	private final ProfileViewRepository viewRepository;
 	private final ProfileRepository profileRepository;
+	private final ProfilePrivacyService privacy;
 
-	public ProfileViewController(ProfileViewRepository viewRepository, ProfileRepository profileRepository) {
+	public ProfileViewController(ProfileViewRepository viewRepository, ProfileRepository profileRepository, ProfilePrivacyService privacy) {
 		this.viewRepository = viewRepository;
 		this.profileRepository = profileRepository;
+		this.privacy = privacy;
 	}
 
 	public record RecordViewRequest(@NotNull Long viewerId, @NotNull Long viewedId) {
@@ -74,7 +77,7 @@ public class ProfileViewController {
 	public List<ProfileViewResponse> viewersOf(@PathVariable Long profileId) {
 		return viewRepository.findByViewedProfileIdOrderByViewedAtDesc(profileId).stream()
 				.map(view -> profileRepository.findById(view.getViewerProfileId())
-						.map(viewer -> new ProfileViewResponse(ViewerSummary.of(viewer), view.getViewedAt()))
+						.map(viewer -> new ProfileViewResponse(ViewerSummary.of(privacy.sanitize(viewer, profileId)), view.getViewedAt()))
 						.orElse(null))
 				.filter(Objects::nonNull)
 				.toList();
