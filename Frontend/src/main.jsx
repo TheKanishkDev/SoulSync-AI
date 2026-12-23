@@ -536,6 +536,8 @@ function App() {
   const withdrawnRequestIds = useRef(new Map()); // id -> timestamp (tombstones)
   const inFlightSends = useRef(new Set()); // receiverProfileIds being sent
   const inFlightWithdraws = useRef(new Set());
+  const requestsFetchInFlight = useRef(false);
+  const resolvedRequestIds = useRef(new Map()); // accepted/declined id -> status, poll cannot resurrect as PENDING
   const loggedInProfileIdRef = useRef(restoredProfileId);
   loggedInProfileIdRef.current = loggedInProfileId;
   const applyingRouteUntilRef = useRef(0);
@@ -641,8 +643,11 @@ function App() {
     const resyncPush = () => {
       if (!document.hidden) syncPushSubscription(loggedInProfileId, API_BASE_URL);
     };
+    const refetchNow = () => { if (!document.hidden) { fetchRequests(loggedInProfileId); fetchConversations(loggedInProfileId); } };
     document.addEventListener("visibilitychange", resyncPush);
+    document.addEventListener("visibilitychange", refetchNow);
     window.addEventListener("focus", resyncPush);
+    window.addEventListener("focus", refetchNow);
     fetchRequests(loggedInProfileId);
     fetchConversations(loggedInProfileId);
     // 5s visible-only polling (was 15s): interest/chat badges feel instant
@@ -652,11 +657,13 @@ function App() {
       if (document.hidden) return;
       fetchRequests(loggedInProfileId);
       fetchConversations(loggedInProfileId);
-    }, 5000);
+    }, 3000);
     return () => {
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", resyncPush);
+      document.removeEventListener("visibilitychange", refetchNow);
       window.removeEventListener("focus", resyncPush);
+      window.removeEventListener("focus", refetchNow);
     };
   }, [loggedInProfileId]);
 
@@ -1034,26 +1041,36 @@ if (selectedImage) {
   }
 
   async function fetchRequests(profileId) {
-    const seq = ++requestFetchSeq.current;
+    // One poll at a time: overlapping polls used to discard each other's
+    // results (slow API + 5s interval = receiver never updated).
+    if (requestsFetchInFlight.current) return;
+    requestsFetchInFlight.current = true;
     const startedAt = Date.now();
     try {
       const response = await fetch(
         `${API_BASE_URL}/interest-requests?profileId=${profileId}&box=all`,
+        { cache: "no-store" },
       );
       if (!response.ok) throw new Error("Requests API unavailable");
       const apiRequests = await response.json();
-      // A newer fetch already landed, or a local mutation happened while
-      // this poll was in flight: this snapshot may be stale (it can
-      // resurrect an unsent request / drop a just-sent one). Skip it;
-      // the next poll reconciles from the server.
-      if (seq !== requestFetchSeq.current) return;
-      if (requestMutationAt.current > startedAt) return;
+      if (requestMutationAt.current > startedAt) {
+        // Local mutation during this poll: merge instead of discarding so
+        // new incoming requests still land, but never resurrect resolved.
+        apiRequests.forEach((r) => {
+          const resolved = resolvedRequestIds.current.get(r.id);
+          if (resolved && r.status === "PENDING") r.status = resolved;
+        });
+      }
       const now = Date.now();
       for (const [id, at] of withdrawnRequestIds.current) {
         if (now - at > 60000) withdrawnRequestIds.current.delete(id);
       }
       const decoratedRequests = apiRequests
         .map(withPhotosOnRequest)
+        .map((r) => {
+          const resolved = resolvedRequestIds.current.get(r.id);
+          return resolved && r.status === "PENDING" ? { ...r, status: resolved } : r;
+        })
         .filter((r) => !withdrawnRequestIds.current.has(r.id));
       notifyAboutNewIncomingRequests(decoratedRequests, profileId);
       setInterestRequests((current) => {
@@ -1067,6 +1084,8 @@ if (selectedImage) {
       });
     } catch {
       // Keep current state on transient failure — never blank the list.
+    } finally {
+      requestsFetchInFlight.current = false;
     }
   }
 
@@ -1126,6 +1145,12 @@ if (selectedImage) {
   }
 
   async function acceptInterest(requestId) {
+    // Instant: card leaves "People interested in you" immediately.
+    const previous = interestRequests.find((r) => r.id === requestId);
+    resolvedRequestIds.current.set(requestId, "ACCEPTED");
+    requestMutationAt.current = Date.now();
+    setInterestRequests((current) => current.map((r) => r.id === requestId ? { ...r, status: "ACCEPTED" } : r));
+    setStatus("Connected 💛 Opening your private chat…");
     try {
       const response = await fetch(
         `${API_BASE_URL}/interest-requests/${requestId}/accept`,
@@ -1139,17 +1164,21 @@ if (selectedImage) {
         throw new Error("Accept request failed");
       }
       const conversation = withPhotosOnConversation(await response.json());
-      await fetchRequests(loggedInProfileId);
-      await fetchConversations(loggedInProfileId);
+      requestMutationAt.current = Date.now();
       openConversation(conversation);
+      fetchRequests(loggedInProfileId);
+      fetchConversations(loggedInProfileId);
       setStatus("Connection accepted. Your private chat is open.");
       setAlignedName(otherConversationProfile(conversation, Number(loggedInProfileId))?.fullName || "");
     } catch (error) {
+      resolvedRequestIds.current.delete(requestId);
+      if (previous) setInterestRequests((current) => upsertInterestRequest(current, previous));
       setStatus("That connection could not be accepted just now. Please try again in a moment.");
     }
   }
 
   async function declineInterest(requestId) {
+    resolvedRequestIds.current.set(requestId, "DECLINED");
     requestMutationAt.current = Date.now();
     setInterestRequests((current) => current.map((r) => r.id === requestId ? { ...r, status: "DECLINED" } : r));
     try {
@@ -3574,10 +3603,10 @@ function RequestCenter({
   const contentReady = useDeferredContent(340);
   const [closing, requestClose] = useSmoothClose(onClose);
   const incoming = requests.filter(
-    (request) => request.receiverProfile.id === loggedInProfile.id,
+    (request) => request.receiverProfile.id === loggedInProfile.id && request.status === "PENDING",
   );
   const outgoing = requests.filter(
-    (request) => request.senderProfile.id === loggedInProfile.id,
+    (request) => request.senderProfile.id === loggedInProfile.id && request.status === "PENDING",
   );
 
   useEffect(() => {
