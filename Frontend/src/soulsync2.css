@@ -1637,7 +1637,12 @@ html[data-theme="light"] .login-visual .ss2-network canvas{opacity:.34}
 
 /* ===== Discover swipe deck ===== */
 .ss2-discover-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:1rem;flex-wrap:wrap}
-.ss2-deck-hint{color:var(--ss2-muted);font-size:.9rem;margin-top:.35rem}
+.ss2-deck-guide{position:static;color:var(--ss2-muted);font-size:.9rem;line-height:1.45;margin:.45rem 0 0;max-width:34rem}
+@media(max-width:640px){
+  .ss2-discover-heading{flex-direction:column;align-items:flex-start;gap:.7rem}
+  .ss2-deck-guide{font-size:.85rem;margin-top:.4rem;max-width:100%}
+  .ss2-deck-guide-keys{display:none}
+}
 .ss2-mode-toggle{display:inline-flex;gap:.25rem;padding:.25rem;border:1px solid var(--ss2-line);border-radius:999px;background:var(--ss2-surface)}
 .ss2-mode-toggle button{display:inline-flex;align-items:center;gap:.4rem;border:0;background:transparent;color:var(--ss2-muted);padding:.5rem 1rem;border-radius:999px;font:inherit;font-weight:700;cursor:pointer}
 .ss2-mode-toggle button.on{background:var(--ss2-ivory);color:var(--ss2-bg)}

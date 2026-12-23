@@ -2634,7 +2634,7 @@ function Dashboard({ profile, matches, allProfiles = [], requests = [], conversa
             <h3>
               {"People who might actually get you."}
             </h3>
-            {discoverMode === "deck" && <p className="ss2-deck-hint">Hover the card, hold and drag — right to like & connect, left to pass. Or use ← → keys.</p>}
+            {discoverMode === "deck" && <p className="ss2-deck-guide">Hold and drag the card — right to like & connect, left to pass.<span className="ss2-deck-guide-keys"> Or use ← → keys.</span></p>}
           </div>
           {(
             <div className="ss2-mode-toggle" role="tablist" aria-label="Discover view">
