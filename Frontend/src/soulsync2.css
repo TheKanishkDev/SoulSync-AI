@@ -1861,6 +1861,17 @@ html[data-theme="light"] .ss2-detail-page .detail-photo-frame{
   .ss2-detail-glow{animation:none!important}
 }
 
+/* Profile detail sits right under the header (sir: huge empty gap above
+   "Back to my matches") — cinematic.css left 7rem top padding on
+   .detail-hero and later layers only overrode padding-inline. */
+.ss2-detail-page .detail-hero{
+  padding-top:1.25rem!important;padding-bottom:2.5rem!important;
+  gap:1.25rem!important;align-content:start}
+@media(max-width:768px){
+  .ss2-detail-page .detail-hero{
+    padding-top:.75rem!important;padding-bottom:1.2rem!important;gap:1rem!important}
+}
+
 /* ===== Swipe deck: single press-drag, hover hint (sir: double-tap nahi,
    hover karke mouse se swipe) — grab cursor + gentle lift on hover,
    using the standalone `translate` property so it never fights the
