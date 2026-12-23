@@ -14,7 +14,7 @@ import java.util.Optional;
 
 public interface InterestRequestRepository extends JpaRepository<InterestRequest, Long> {
 	@Query("""
-			select r from InterestRequest r
+			select distinct r from InterestRequest r join fetch r.senderProfile join fetch r.receiverProfile left join fetch r.conversation
 			where (:box = 'incoming' and r.receiverProfile.id = :profileId)
 			   or (:box = 'outgoing' and r.senderProfile.id = :profileId)
 			   or (:box = 'all' and (r.senderProfile.id = :profileId or r.receiverProfile.id = :profileId))
@@ -29,6 +29,14 @@ public interface InterestRequestRepository extends JpaRepository<InterestRequest
 			order by r.createdAt desc
 			""")
 	List<InterestRequest> findBetweenProfiles(@Param("profileOneId") Long profileOneId, @Param("profileTwoId") Long profileTwoId);
+
+	@Query("""
+			select r from InterestRequest r join fetch r.senderProfile join fetch r.receiverProfile
+			where r.status = com.apnishadi.connection.InterestRequestStatus.ACCEPTED
+			  and ((r.senderProfile.id = :viewerId and r.receiverProfile.id in :ids)
+			    or (r.receiverProfile.id = :viewerId and r.senderProfile.id in :ids))
+			""")
+	java.util.List<InterestRequest> findAcceptedBetween(@Param("viewerId") Long viewerId, @Param("ids") java.util.Collection<Long> ids);
 
 	Optional<InterestRequest> findFirstBySenderProfileIdAndReceiverProfileIdAndStatusOrderByCreatedAtDesc(
 			Long senderProfileId,

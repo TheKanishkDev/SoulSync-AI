@@ -15,11 +15,15 @@ public record InterestRequestResponse(
 		OffsetDateTime respondedAt
 ) {
 	static InterestRequestResponse from(InterestRequest request, ProfilePrivacyService privacy, Long viewerId) {
+		return from(request, privacy, privacy.prepare(viewerId,
+				java.util.List.of(request.getSenderProfile(), request.getReceiverProfile())));
+	}
+	static InterestRequestResponse from(InterestRequest request, ProfilePrivacyService privacy, ProfilePrivacyService.Context ctx) {
 		Long conversationId = request.getConversation() == null ? null : request.getConversation().getId();
 		return new InterestRequestResponse(
 				request.getId(),
-				privacy.sanitize(request.getSenderProfile(), viewerId),
-				privacy.sanitize(request.getReceiverProfile(), viewerId),
+				privacy.sanitize(request.getSenderProfile(), ctx),
+				privacy.sanitize(request.getReceiverProfile(), ctx),
 				request.getStatus(),
 				conversationId,
 				request.getCreatedAt(),

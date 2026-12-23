@@ -13,7 +13,7 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
 	Optional<Conversation> findByInterestRequestId(Long interestRequestId);
 
 	@Query("""
-			select c from Conversation c
+			select distinct c from Conversation c join fetch c.profileOne join fetch c.profileTwo join fetch c.interestRequest
 			where c.profileOne.id = :profileId or c.profileTwo.id = :profileId
 			order by c.createdAt desc
 			""")

@@ -13,11 +13,15 @@ public record ConversationResponse(
 		OffsetDateTime createdAt
 ) {
 	static ConversationResponse from(Conversation conversation, ProfilePrivacyService privacy, Long viewerId) {
+		return from(conversation, privacy, privacy.prepare(viewerId,
+				java.util.List.of(conversation.getProfileOne(), conversation.getProfileTwo())));
+	}
+	static ConversationResponse from(Conversation conversation, ProfilePrivacyService privacy, ProfilePrivacyService.Context ctx) {
 		return new ConversationResponse(
 				conversation.getId(),
 				conversation.getInterestRequest().getId(),
-				privacy.sanitize(conversation.getProfileOne(), viewerId),
-				privacy.sanitize(conversation.getProfileTwo(), viewerId),
+				privacy.sanitize(conversation.getProfileOne(), ctx),
+				privacy.sanitize(conversation.getProfileTwo(), ctx),
 				conversation.getCreatedAt()
 		);
 	}

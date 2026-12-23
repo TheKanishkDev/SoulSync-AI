@@ -45,9 +45,11 @@ public class ConnectionService {
 
 	public List<InterestRequestResponse> getRequests(Long profileId, String box) {
 		String normalizedBox = box == null || box.isBlank() ? "incoming" : box.trim().toLowerCase();
-		return interestRequestRepository.findForProfile(profileId, normalizedBox).stream()
-				.map(r -> InterestRequestResponse.from(r, privacy, profileId))
-				.toList();
+		var requests = interestRequestRepository.findForProfile(profileId, normalizedBox);
+		var profiles = new java.util.ArrayList<Profile>();
+		requests.forEach(r -> { profiles.add(r.getSenderProfile()); profiles.add(r.getReceiverProfile()); });
+		var ctx = privacy.prepare(profileId, profiles);
+		return requests.stream().map(r -> InterestRequestResponse.from(r, privacy, ctx)).toList();
 	}
 
 	@Transactional
@@ -139,9 +141,11 @@ public class ConnectionService {
 	}
 
 	public List<ConversationResponse> getConversations(Long profileId) {
-		return conversationRepository.findForProfile(profileId).stream()
-				.map(c -> ConversationResponse.from(c, privacy, profileId))
-				.toList();
+		var conversations = conversationRepository.findForProfile(profileId);
+		var profiles = new java.util.ArrayList<Profile>();
+		conversations.forEach(c -> { profiles.add(c.getProfileOne()); profiles.add(c.getProfileTwo()); });
+		var ctx = privacy.prepare(profileId, profiles);
+		return conversations.stream().map(c -> ConversationResponse.from(c, privacy, ctx)).toList();
 	}
 
 	public List<ChatMessageResponse> getMessages(Long conversationId, Long profileId) {
