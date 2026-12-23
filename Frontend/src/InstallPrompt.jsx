@@ -2,16 +2,23 @@ import { useEffect, useRef, useState } from "react";
 import "./pwa.css";
 
 /**
- * Elegant install banner for the SoulSync AI PWA.
+ * Install banner for the SoulSync AI PWA.
  *
- * Captures `beforeinstallprompt`, shows a gold-glass banner, and remembers
- * a dismissal in localStorage so the user is not nagged on every visit
- * (it may reappear after the cooldown below, or never once installed).
+ * Always visible (after a short delay) whenever the app is not already
+ * running standalone — Chrome does not reliably re-fire
+ * `beforeinstallprompt` after an uninstall or a dismissed prompt, so the
+ * install option must not depend on that event alone:
+ *  - If Chrome gave us the event, the Install button opens the native
+ *    install prompt and SoulSync installs app-like on the phone.
+ *  - If the event has not fired, the button opens clear in-app steps for
+ *    Chrome's menu -> Install app / Add to Home screen.
+ * Dismissal is session-only: closing the banner hides it for this visit,
+ * and it returns on the next visit until the app is installed.
  */
 
-const DISMISS_KEY = "soulsync-install-dismissed-v1";
-const DISMISS_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000; // 14 days
-const SHOW_DELAY_MS = 1500; // let the cinematic intro breathe first
+const LEGACY_DISMISS_KEY = "soulsync-install-dismissed-v1";
+const SESSION_DISMISS_KEY = "soulsync-install-dismissed-session-v1";
+const SHOW_DELAY_MS = 1500;
 
 function isStandalone() {
   try {
@@ -24,54 +31,47 @@ function isStandalone() {
   }
 }
 
-function wasRecentlyDismissed() {
+function isIos() {
   try {
-    const dismissedAt = Number(window.localStorage.getItem(DISMISS_KEY));
-    return (
-      Number.isFinite(dismissedAt) &&
-      dismissedAt > 0 &&
-      Date.now() - dismissedAt < DISMISS_COOLDOWN_MS
-    );
+    return /iphone|ipad|ipod/i.test(window.navigator.userAgent || "");
   } catch {
     return false;
   }
 }
 
-function persistDismissal() {
+function dismissedThisSession() {
   try {
-    window.localStorage.setItem(DISMISS_KEY, String(Date.now()));
+    return window.sessionStorage.getItem(SESSION_DISMISS_KEY) === "1";
   } catch {
-    // Private mode / storage disabled — dismissal just won't persist.
+    return false;
   }
 }
 
 export default function InstallPrompt() {
   const [isVisible, setIsVisible] = useState(false);
   const [isInstalling, setIsInstalling] = useState(false);
+  const [showSteps, setShowSteps] = useState(false);
+  const [canPrompt, setCanPrompt] = useState(false);
   const deferredPromptRef = useRef(null);
   const showTimerRef = useRef(null);
 
   useEffect(() => {
-    if (isStandalone() || wasRecentlyDismissed()) return undefined;
-
+    try {
+      window.localStorage.removeItem(LEGACY_DISMISS_KEY);
+    } catch {}
+    if (isStandalone() || dismissedThisSession()) return undefined;
+    showTimerRef.current = window.setTimeout(() => setIsVisible(true), SHOW_DELAY_MS);
     const onBeforeInstallPrompt = (event) => {
-      // Keep Chrome's mini-infobar away; we present our own banner.
       event.preventDefault();
       deferredPromptRef.current = event;
-      window.clearTimeout(showTimerRef.current);
-      showTimerRef.current = window.setTimeout(
-        () => setIsVisible(true),
-        SHOW_DELAY_MS,
-      );
+      setCanPrompt(true);
+      setShowSteps(false);
     };
-
     const onAppInstalled = () => {
       deferredPromptRef.current = null;
       window.clearTimeout(showTimerRef.current);
       setIsVisible(false);
-      persistDismissal();
     };
-
     window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
     window.addEventListener("appinstalled", onAppInstalled);
     return () => {
@@ -83,62 +83,57 @@ export default function InstallPrompt() {
 
   async function handleInstall() {
     const deferredPrompt = deferredPromptRef.current;
-    if (!deferredPrompt || isInstalling) return;
+    if (!deferredPrompt) {
+      setShowSteps(true);
+      return;
+    }
+    if (isInstalling) return;
     setIsInstalling(true);
     try {
       await deferredPrompt.prompt();
       const choice = await deferredPrompt.userChoice;
       deferredPromptRef.current = null;
-      setIsVisible(false);
-      if (choice?.outcome !== "accepted") {
-        // Declined the native prompt — respect that for the cooldown.
-        persistDismissal();
-      }
+      setCanPrompt(false);
+      if (choice?.outcome === "accepted") setIsVisible(false);
+      else setShowSteps(true);
     } catch {
       deferredPromptRef.current = null;
-      setIsVisible(false);
+      setCanPrompt(false);
+      setShowSteps(true);
     } finally {
       setIsInstalling(false);
     }
   }
 
   function handleDismiss() {
-    persistDismissal();
+    try {
+      window.sessionStorage.setItem(SESSION_DISMISS_KEY, "1");
+    } catch {}
     setIsVisible(false);
   }
 
   if (!isVisible) return null;
 
   return (
-    <div
-      className="soulsync-install-prompt"
-      role="region"
-      aria-label="Install SoulSync AI"
-    >
-      <span className="soulsync-install-mark" aria-hidden="true">
-        SS
-      </span>
+    <div className="soulsync-install-prompt" role="region" aria-label="Install SoulSync AI">
+      <span className="soulsync-install-mark" aria-hidden="true">SS</span>
       <div className="soulsync-install-copy">
         <strong>Install SoulSync AI</strong>
-        <span>Your private match room, one tap away — even offline.</span>
+        {showSteps ? (
+          <span>
+            {isIos()
+              ? "Tap Share, then Add to Home Screen, then Add — SoulSync installs like an app."
+              : "Tap Chrome menu (top-right), then Install app — or Add to Home screen — then Install. SoulSync will install like an app on your phone."}
+          </span>
+        ) : (
+          <span>Your private match room, one tap away — even offline.</span>
+        )}
       </div>
       <div className="soulsync-install-actions">
-        <button
-          type="button"
-          className="soulsync-install-button"
-          onClick={handleInstall}
-          disabled={isInstalling}
-        >
-          {isInstalling ? "Installing…" : "Install"}
+        <button type="button" className="soulsync-install-button" onClick={handleInstall} disabled={isInstalling}>
+          {isInstalling ? "Installing…" : canPrompt || !showSteps ? "Install" : "How to install"}
         </button>
-        <button
-          type="button"
-          className="soulsync-install-dismiss"
-          onClick={handleDismiss}
-          aria-label="Dismiss install prompt"
-        >
-          ×
-        </button>
+        <button type="button" className="soulsync-install-dismiss" onClick={handleDismiss} aria-label="Dismiss install prompt">×</button>
       </div>
     </div>
   );
