@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Transient;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -41,6 +42,11 @@ public class Profile {
 	private String wantsChildren;
 	private String relocation;
 	private String photoUrl;
+	private String photoVisibility;
+	private Boolean hidePhoneUntilMutual;
+	@Transient private String phone;
+	@Transient private boolean photoHidden;
+	@Transient private boolean phoneHidden;
 
 	@Column(length = 1000)
 	private String about;
@@ -245,4 +251,16 @@ public class Profile {
 	public void setPartnerExpectations(String partnerExpectations) {
 		this.partnerExpectations = partnerExpectations;
 	}
+
+	public String getPhotoVisibility(){return photoVisibility==null?"everyone":photoVisibility;}
+	public void setPhotoVisibility(String v){this.photoVisibility=v;}
+	public Boolean getHidePhoneUntilMutual(){return hidePhoneUntilMutual==null?Boolean.TRUE:hidePhoneUntilMutual;}
+	public void setHidePhoneUntilMutual(Boolean v){this.hidePhoneUntilMutual=v;}
+	public String getPhone(){return phone;}
+	public void setPhone(String v){this.phone=v;}
+	public boolean isPhotoHidden(){return photoHidden;}
+	public void setPhotoHidden(boolean v){this.photoHidden=v;}
+	public boolean isPhoneHidden(){return phoneHidden;}
+	public void setPhoneHidden(boolean v){this.phoneHidden=v;}
+	public Profile copy(){Profile c=new Profile();c.id=id;c.fullName=fullName;c.gender=gender;c.age=age;c.heightCm=heightCm;c.city=city;c.state=state;c.religion=religion;c.community=community;c.motherTongue=motherTongue;c.education=education;c.profession=profession;c.annualIncome=annualIncome;c.diet=diet;c.smoking=smoking;c.drinking=drinking;c.familyType=familyType;c.wantsChildren=wantsChildren;c.relocation=relocation;c.photoUrl=photoUrl;c.photoVisibility=photoVisibility;c.hidePhoneUntilMutual=hidePhoneUntilMutual;c.about=about;c.interests=interests;c.lifeGoals=lifeGoals;c.partnerExpectations=partnerExpectations;return c;}
 }

@@ -27,39 +27,60 @@ public class ProfileController {
 	private final ConversationRepository conversationRepository;
 	private final ChatMessageRepository chatMessageRepository;
 	private final AccountRepository accountRepository;
+	private final ProfilePrivacyService privacy;
 
 	public ProfileController(
 			ProfileRepository profileRepository,
 			InterestRequestRepository interestRequestRepository,
 			ConversationRepository conversationRepository,
 			ChatMessageRepository chatMessageRepository,
-			AccountRepository accountRepository
+			AccountRepository accountRepository,
+			ProfilePrivacyService privacy
 	) {
 		this.profileRepository = profileRepository;
 		this.interestRequestRepository = interestRequestRepository;
 		this.conversationRepository = conversationRepository;
 		this.chatMessageRepository = chatMessageRepository;
 		this.accountRepository = accountRepository;
+		this.privacy = privacy;
 	}
 	@GetMapping
 	public List<Profile> searchProfiles(
 			@RequestParam(required = false) String city,
 			@RequestParam(required = false) String religion,
-			@RequestParam(required = false) String gender
+			@RequestParam(required = false) String gender,
+			@RequestParam(required = false) Long viewerId
 	) {
-		return profileRepository.search(blankToNull(city), blankToNull(religion), blankToNull(gender));
+		return profileRepository.search(blankToNull(city), blankToNull(religion), blankToNull(gender))
+				.stream().map(p -> privacy.sanitize(p, viewerId)).toList();
 	}
 
 	@GetMapping("/{id}")
-	public Profile getProfile(@PathVariable Long id) {
-		return profileRepository.findById(id)
+	public Profile getProfile(@PathVariable Long id, @RequestParam(required = false) Long viewerId) {
+		return privacy.sanitize(profileRepository.findById(id)
+				.orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Profile not found")), viewerId);
+	}
+
+	public record PrivacyRequest(String photoVisibility, Boolean hidePhoneUntilMutual) {}
+
+	@org.springframework.web.bind.annotation.PatchMapping("/{id}/privacy")
+	public Profile updatePrivacy(@PathVariable Long id, @RequestBody PrivacyRequest req) {
+		Profile existing = profileRepository.findById(id)
 				.orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Profile not found"));
+		if (req.photoVisibility() != null) {
+			if (!req.photoVisibility().equals("everyone") && !req.photoVisibility().equals("mutual"))
+				throw new ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "photoVisibility must be everyone or mutual");
+			existing.setPhotoVisibility(req.photoVisibility());
+		}
+		if (req.hidePhoneUntilMutual() != null) existing.setHidePhoneUntilMutual(req.hidePhoneUntilMutual());
+		return privacy.sanitize(profileRepository.save(existing), id);
 	}
 
 	@PostMapping
 	public Profile createProfile(@Valid @RequestBody Profile profile) {
 		profile.setId(null);
-		return profileRepository.save(profile);
+		Profile saved = profileRepository.save(profile);
+		return privacy.sanitize(saved, saved.getId());
 	}
 	@org.springframework.web.bind.annotation.PutMapping("/{id}")
 	public Profile updateProfile(
@@ -91,7 +112,9 @@ public class ProfileController {
 		existing.setInterests(updatedProfile.getInterests());
 		existing.setLifeGoals(updatedProfile.getLifeGoals());
 		existing.setPartnerExpectations(updatedProfile.getPartnerExpectations());
-		existing.setPhotoUrl(updatedProfile.getPhotoUrl());
+		if (updatedProfile.getPhotoUrl() != null) existing.setPhotoUrl(updatedProfile.getPhotoUrl());
+		if (updatedProfile.getPhotoVisibility() != null) existing.setPhotoVisibility(updatedProfile.getPhotoVisibility());
+		if (updatedProfile.getHidePhoneUntilMutual() != null) existing.setHidePhoneUntilMutual(updatedProfile.getHidePhoneUntilMutual());
 		System.out.println("Incoming URL: " + updatedProfile.getPhotoUrl());
 
 		Profile saved = profileRepository.save(existing);
@@ -99,7 +122,7 @@ public class ProfileController {
 		System.out.println("Saved URL: " + saved.getPhotoUrl());
 
 
-		return profileRepository.save(existing);
+		return privacy.sanitize(profileRepository.save(existing), id);
 	}
 
 	@org.springframework.transaction.annotation.Transactional
